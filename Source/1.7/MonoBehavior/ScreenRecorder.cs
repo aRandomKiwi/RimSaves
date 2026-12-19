@@ -1,154 +1,185 @@
-﻿using UnityEngine;
-using System.Collections;
+﻿using System;
 using System.IO;
+using System.Threading.Tasks;
+using UnityEngine;
 using Verse;
-using System;
 
 namespace aRandomKiwi.ARS
 {
-
     public class ScreenRecorder : MonoBehaviour
     {
         public static bool wantScreenShot = false;
         public static string saveName = "";
         public static bool screenshotSaved = false;
 
-        // 4k = 3840 x 2160   1080p = 1920 x 1080
         public int captureWidth = 1920;
         public int captureHeight = 1080;
 
-        // optional game object to hide during screenshots (usually your scene canvas hud)
         public GameObject hideGameObject;
-
-        // optimize for many screenshots will not destroy any objects so future screenshots will be fast
         public bool optimizeForManyScreenshots = true;
 
-        // configure with raw, jpg, png, or ppm (simple raw format)
         public enum Format { RAW, JPG, PNG, PPM };
         public Format format = Format.JPG;
 
-        // folder to write output (defaults to data path)
         public string folder;
 
-        // private vars for screenshot
         private Rect rect;
         private RenderTexture renderTexture;
         private Texture2D screenShot;
+        private int lastWidth;
+        private int lastHeight;
 
-        // commands
-        private bool captureScreenshot = false;
-
-        // Renvois le chemin complet vers l'image de preview associée au nom de save
-        private string getPath(string fn)
+        private string GetPath(string fn)
         {
             string ret = Utils.getBasePathRSPreviews();
-
-            ret = Path.Combine(ret, fn) + ".dat";
-
-            return ret;
+            return Path.Combine(ret, fn) + ".dat";
         }
 
-        public void CaptureScreenshot()
+        private void EnsureBuffers(int width, int height)
         {
-            captureScreenshot = true;
-        }
-
-        void Update()
-        {
-            //Utils.ctrlLeftPressed = Utils.ControlIsHeld;
-            if (wantScreenShot)
+            if (renderTexture != null && (lastWidth != width || lastHeight != height))
             {
-                screenshotSaved = false;
-                wantScreenShot = false;
+                Destroy(renderTexture);
+                renderTexture = null;
+            }
 
-                // hide optional game object if set
-                if (hideGameObject != null) hideGameObject.SetActive(false);
+            if (screenShot != null && (lastWidth != width || lastHeight != height))
+            {
+                Destroy(screenShot);
+                screenShot = null;
+            }
 
-                // create screenshot objects if needed
-                if (renderTexture == null)
+            if (renderTexture == null)
+            {
+                rect = new Rect(0, 0, width, height);
+                renderTexture = new RenderTexture(width, height, 24);
+                screenShot = new Texture2D(width, height, TextureFormat.RGB24, false);
+                lastWidth = width;
+                lastHeight = height;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (renderTexture != null)
+            {
+                Destroy(renderTexture);
+                renderTexture = null;
+            }
+            if (screenShot != null)
+            {
+                Destroy(screenShot);
+                screenShot = null;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (!wantScreenShot)
+                return;
+
+            screenshotSaved = false;
+            wantScreenShot = false;
+
+            string currentSaveName = saveName;
+            string filename = GetPath(currentSaveName);
+
+            if (hideGameObject != null)
+                hideGameObject.SetActive(false);
+
+            try
+            {
+                Camera cam = GetComponent<Camera>() ?? Find.Camera;
+                if (cam == null)
                 {
-                    // creates off-screen render texture that can rendered into
-                    rect = new Rect(0, 0, captureWidth, captureHeight);
-                    renderTexture = new RenderTexture(captureWidth, captureHeight, 24);
-                    screenShot = new Texture2D(captureWidth, captureHeight, TextureFormat.RGB24, false);
+                    Log.Warning("[RimSaves] ScreenRecorder: Camera not found for capture.");
+                    return;
                 }
 
-                // get main camera and manually render scene into rt
-                Camera camera = this.GetComponent<Camera>(); // NOTE: added because there was no reference to camera in original script; must add this script to Camera
-                camera.targetTexture = renderTexture;
-                camera.Render();
+                int width = Mathf.Max(64, captureWidth);
+                int height = Mathf.Max(64, captureHeight);
+                EnsureBuffers(width, height);
 
-                // read pixels will read from the currently active render texture so make our offscreen 
-                // render texture active and then read the pixels
-                RenderTexture.active = renderTexture;
-                screenShot.ReadPixels(rect, 0, 0);
+                RenderTexture prevTarget = cam.targetTexture;
+                RenderTexture prevActive = RenderTexture.active;
 
-                // reset active camera texture and render texture
-                camera.targetTexture = null;
-                RenderTexture.active = null;
+                try
+                {
+                    cam.targetTexture = renderTexture;
+                    cam.Render();
 
-                // get our unique filename
-                string filename = getPath(saveName);
+                    RenderTexture.active = renderTexture;
+                    screenShot.ReadPixels(rect, 0, 0);
+                    screenShot.Apply(false, false);
+                }
+                finally
+                {
+                    cam.targetTexture = prevTarget;
+                    RenderTexture.active = prevActive;
+                }
 
-                // pull in our file header/data bytes for the specified image format (has to be done from main thread)
                 byte[] fileHeader = null;
-                byte[] fileData = null;
-                if (format == Format.RAW)
+                byte[] fileData = format switch
                 {
-                    fileData = screenShot.GetRawTextureData();
-                }
-                else if (format == Format.PNG)
+                    Format.RAW => screenShot.GetRawTextureData(),
+                    Format.PNG => screenShot.EncodeToPNG(),
+                    Format.JPG => screenShot.EncodeToJPG(),
+                    _ => screenShot.GetRawTextureData()
+                };
+
+                if (format == Format.PPM)
                 {
-                    fileData = screenShot.EncodeToPNG();
-                }
-                else if (format == Format.JPG)
-                {
-                    fileData = screenShot.EncodeToJPG();
-                }
-                else // ppm
-                {
-                    // create a file header for ppm formatted file
-                    string headerStr = string.Format("P6\n{0} {1}\n255\n", rect.width, rect.height);
+                    string headerStr = $"P6\n{(int)rect.width} {(int)rect.height}\n255\n";
                     fileHeader = System.Text.Encoding.ASCII.GetBytes(headerStr);
-                    fileData = screenShot.GetRawTextureData();
                 }
 
-                // create new thread to save the image to file (only operation that can be done in background)
-                new System.Threading.Thread(() =>
+                if (fileData == null || fileData.Length == 0)
+                {
+                    Log.Warning("[RimSaves] ScreenRecorder: Image data empty.");
+                    return;
+                }
+                //Async disk writing via  ThreadPool (to avoid calling Thread for every save ops)
+                Task.Run(() =>
                 {
                     try
                     {
-                        // create file and write optional header with image bytes
-                        var f = System.IO.File.Create(filename);
-                        if (fileHeader != null) f.Write(fileHeader, 0, fileHeader.Length);
-                        f.Write(fileData, 0, fileData.Length);
-                        f.Close();
+                        string dir = Path.GetDirectoryName(filename);
+                        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                            Directory.CreateDirectory(dir);
+
+                        using (var fs = new FileStream(filename, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
+                        {
+                            if (fileHeader != null)
+                                fs.Write(fileHeader, 0, fileHeader.Length);
+                            fs.Write(fileData, 0, fileData.Length);
+                        }
 
                         screenshotSaved = true;
 
-                        //Purge du cache
-                        string p = getPath(saveName);
-                        if (p != null && Utils.cachedPreviews.ContainsKey(p))
-                            Utils.cachedPreviews.Remove(p);
-
-                        Debug.Log(string.Format("Wrote screenshot {0} of size {1}", filename, fileData.Length));
+                        // Purge cache
+                        LongEventHandler.ExecuteWhenFinished(() =>
+                        {
+                            if (filename != null && Utils.cachedPreviews != null && Utils.cachedPreviews.ContainsKey(filename))
+                                Utils.cachedPreviews.Remove(filename);
+                        });
                     }
-                    catch(Exception e)
+                    catch (Exception e)
                     {
-                        Debug.Log(e.Message);
+                        Log.Error($"[RimSaves] Preview error ({filename}) : {e}");
                     }
-                }).Start();
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[RimSaves] ScreenRecorder capture error : {ex}");
+            }
+            finally
+            {
+                if (hideGameObject != null)
+                    hideGameObject.SetActive(true);
 
-                // unhide optional game object if set
-                if (hideGameObject != null) hideGameObject.SetActive(true);
-
-                // cleanup if needed
-                if (optimizeForManyScreenshots == false)
-                {
-                    Destroy(renderTexture);
-                    renderTexture = null;
-                    screenShot = null;
-                }
+                if (!optimizeForManyScreenshots)
+                    OnDestroy();
             }
         }
     }
