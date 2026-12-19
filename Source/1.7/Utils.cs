@@ -591,26 +591,6 @@ namespace aRandomKiwi.ARS
             get { return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) || Input.GetKey(KeyCode.LeftCommand) || Input.GetKey(KeyCode.RightCommand); }
         }
 
-        public static bool HomeIsHeld
-        {
-            get {
-                if(Settings.keyBinding == 1)
-                    return Input.GetKey(KeyCode.Home);
-                else
-                    return Input.GetKey(KeyCode.F5);
-            }
-        }
-
-        public static bool EndIsHeld
-        {
-            get {
-                if (Settings.keyBinding == 1)
-                    return Input.GetKey(KeyCode.End);
-                else
-                    return Input.GetKey(KeyCode.F9);
-            }
-        }
-
         public static object Serializer { get; private set; }
 
         static void serialize(Dictionary<string, string> data, string path)

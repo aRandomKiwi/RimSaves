@@ -59,41 +59,45 @@ namespace aRandomKiwi.ARS
 
             if (Settings.keyBinding != 3)
             {
-                bool anyKeyDown = Input.anyKeyDown;
-                bool flag = anyKeyDown;
-                if (flag)
+                bool qsTriggered = false;
+                bool qlTriggered = false;
+
+                if (Settings.keyBinding == 1)
                 {
-                    this.kpQS = Utils.HomeIsHeld;
-                    this.kpQL = Utils.EndIsHeld;
+                    // Mode CTRL + HOME / CTRL + END
+                    if (Utils.ControlIsHeld)
+                    {
+                        qsTriggered = Input.GetKeyDown(KeyCode.Home);
+                        qlTriggered = Input.GetKeyDown(KeyCode.End);
+                    }
                 }
-                else
+                else if (Settings.keyBinding == 2)
                 {
-                    bool flag2 = this.kpQS;
-                    bool flag3 = flag2;
-                    if (flag3 && (Settings.keyBinding == 2 || Utils.ControlIsHeld))
+                    // Mode F5 / F9
+                    qsTriggered = Input.GetKeyDown(KeyCode.F5);
+                    qlTriggered = Input.GetKeyDown(KeyCode.F9);
+                }
+
+                if (qsTriggered)
+                {
+                    string baseName = "Quicksave";
+                    if (Settings.enableQuicksavesRotations)
                     {
-                        string baseName = "Quicksave";
-                        if (Settings.enableQuicksavesRotations)
-                        {
-                            baseName = baseName + Settings.nextQuicksaves;
-                            Settings.nextQuicksaves += 1;
-                            if (Settings.nextQuicksaves > Settings.maxQuicksaves)
-                                Settings.nextQuicksaves = 1;
-                        }
-                        this.quicksave(baseName);
+                        baseName = baseName + Settings.nextQuicksaves;
+                        Settings.nextQuicksaves += 1;
+                        if (Settings.nextQuicksaves > Settings.maxQuicksaves)
+                            Settings.nextQuicksaves = 1;
                     }
-                    bool flag4 = this.kpQL;
-                    bool flag5 = flag4;
-                    if (flag5 && (Settings.keyBinding == 2 || Utils.ControlIsHeld))
+                    this.quicksave(baseName);
+                }
+
+                if (qlTriggered)
+                {
+                    if (Current.Game.Info.permadeathMode)
                     {
-                        if (Current.Game.Info.permadeathMode)
-                        {
-                            return;
-                        }
-                        this.quickload();
+                        return;
                     }
-                    this.kpQS = false;
-                    this.kpQL = false;
+                    this.quickload();
                 }
             }
         }
@@ -172,9 +176,6 @@ namespace aRandomKiwi.ARS
             };
             LongEventHandler.QueueLongEvent(preLoadLevelAction, "Play", "LoadingLongEvent", true, null);
         }
-
-        private bool kpQS;
-        private bool kpQL;
 
         private Game game;
     }
