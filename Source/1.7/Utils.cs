@@ -778,6 +778,6 @@ namespace aRandomKiwi.ARS
         public static readonly string VFOLDERSEP = "#§#";
         public static readonly string OPTNSTART = "-            ";
         public static RimSaves curModRef;
-        public static readonly string RSRelease = "RimSaves NX rev27";
+        public static readonly string RSRelease = "RimSaves NX rev28";
     }
 }
