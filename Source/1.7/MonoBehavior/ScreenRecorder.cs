@@ -2,6 +2,7 @@
 using System.IO;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using Verse;
 
 namespace aRandomKiwi.ARS
@@ -109,8 +110,8 @@ namespace aRandomKiwi.ARS
                     cam.Render();
 
                     RenderTexture.active = renderTexture;
-                    screenShot.ReadPixels(rect, 0, 0);
-                    screenShot.Apply(false, false);
+                    screenShot.ReadPixels(rect, 0, 0, false);
+                    // Pas besoin de screenShot.Apply() ici : ReadPixels remplit déjà la RAM CPU
                 }
                 finally
                 {
@@ -118,31 +119,48 @@ namespace aRandomKiwi.ARS
                     RenderTexture.active = prevActive;
                 }
 
-                byte[] fileHeader = null;
-                byte[] fileData = format switch
-                {
-                    Format.RAW => screenShot.GetRawTextureData(),
-                    Format.PNG => screenShot.EncodeToPNG(),
-                    Format.JPG => screenShot.EncodeToJPG(),
-                    _ => screenShot.GetRawTextureData()
-                };
+                // Copie rapide des octets bruts pour libérer immédiatement screenShot
+                byte[] rawData = screenShot.GetRawTextureData();
+                byte[] rawCopy = new byte[rawData.Length];
+                Buffer.BlockCopy(rawData, 0, rawCopy, 0, rawData.Length);
 
-                if (format == Format.PPM)
-                {
-                    string headerStr = $"P6\n{(int)rect.width} {(int)rect.height}\n255\n";
-                    fileHeader = System.Text.Encoding.ASCII.GetBytes(headerStr);
-                }
+                GraphicsFormat gfxFormat = screenShot.graphicsFormat;
+                Format currentFormat = format;
+                uint uWidth = (uint)width;
+                uint uHeight = (uint)height;
 
-                if (fileData == null || fileData.Length == 0)
-                {
-                    Log.Warning("[RimSaves] ScreenRecorder: Image data empty.");
-                    return;
-                }
-                //Async disk writing via  ThreadPool (to avoid calling Thread for every save ops)
+                // Encodage JPG/PNG + écriture disque hors du thread principale
                 Task.Run(() =>
                 {
                     try
                     {
+                        byte[] fileHeader = null;
+                        byte[] fileData;
+
+                        switch (currentFormat)
+                        {
+                            case Format.PNG:
+                                fileData = ImageConversion.EncodeArrayToPNG(rawCopy, gfxFormat, uWidth, uHeight);
+                                break;
+                            case Format.JPG:
+                                fileData = ImageConversion.EncodeArrayToJPG(rawCopy, gfxFormat, uWidth, uHeight, 0, 80);
+                                break;
+                            case Format.PPM:
+                                string headerStr = $"P6\n{uWidth} {uHeight}\n255\n";
+                                fileHeader = System.Text.Encoding.ASCII.GetBytes(headerStr);
+                                fileData = rawCopy;
+                                break;
+                            default:
+                                fileData = rawCopy;
+                                break;
+                        }
+
+                        if (fileData == null || fileData.Length == 0)
+                        {
+                            Log.Warning("[RimSaves] ScreenRecorder: Image data empty.");
+                            return;
+                        }
+
                         string dir = Path.GetDirectoryName(filename);
                         if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                             Directory.CreateDirectory(dir);
@@ -156,15 +174,13 @@ namespace aRandomKiwi.ARS
 
                         screenshotSaved = true;
 
-                        // Purge cache
+                        // Purge propre du cachhe (destroy Texture2D inclus)
                         LongEventHandler.ExecuteWhenFinished(() =>
                         {
-                            if (filename != null && Utils.cachedPreviews != null && Utils.cachedPreviews.ContainsKey(filename))
+                            if (!string.IsNullOrEmpty(filename))
                             {
-                                Utils.cachedPreviews.Remove(filename);
-                                Dialog_FileList_Patch.InvalidateDialogCaches();
                                 Utils.removeCachedPreview(filename);
-
+                                Dialog_FileList_Patch.InvalidateDialogCaches();
                             }
                         });
                     }
