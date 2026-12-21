@@ -24,6 +24,7 @@ namespace aRandomKiwi.ARS
         public static string loadedSave = "";
         public static List<string> selectedSaves = new List<string>();
         public static List<string> selectedSavesToDelete = new List<string>();
+        public static List<string> selectedSavesToRestore = new List<string>();
         public static List<string> selectedSavesToMove = new List<string>();
         public static string selectedSavesToMoveFolder = "";
         public static bool ctrlLeftPressed = false;
@@ -361,10 +362,7 @@ namespace aRandomKiwi.ARS
 
         public static void setSaveMeta(string saveName, Dictionary<string, string> data)
         {
-            if (cachedMeta.ContainsKey(saveName))
-            {
-                cachedMeta[saveName] = data;
-            }
+            cachedMeta[saveName] = data;
             string fp = Path.Combine(getBasePathRSMeta(), saveName) + ".dat";
             serialize(data, fp);
         }
@@ -411,7 +409,7 @@ namespace aRandomKiwi.ARS
                 : vfPrefix + fileName;
         }
 
-        public static void showFolderList(Action<string> cb, string folderToAvoid, bool showNbSave = true)
+        public static void showFolderList(Action<string> cb, string folderToAvoid, bool showNbSave = true, bool includeTrash = false)
         {
             List<FloatMenuOption> list = new List<FloatMenuOption>();
             Settings.folders.Sort();
@@ -436,6 +434,21 @@ namespace aRandomKiwi.ARS
                     cb(folderCapture);
                 }));
             }
+
+            if (includeTrash && Settings.enableTrash && folderToAvoid != TRASH_FOLDER)
+            {
+                string trashLabel = "ARS_TrashFolderName".Translate().ToString();
+                if (showNbSave)
+                {
+                    int nbTrash = (countsByFolder != null && countsByFolder.TryGetValue(TRASH_FOLDER, out int ct)) ? ct : 0;
+                    trashLabel += " " + "ARS_nbSaves".Translate(nbTrash);
+                }
+                list.Add(new FloatMenuOption(OPTNSTART + trashLabel, delegate
+                {
+                    cb(TRASH_FOLDER);
+                }));
+            }
+
             if (list.Count != 0)
             {
                 Find.WindowStack.Add(new FloatMenu(list));
@@ -805,6 +818,214 @@ namespace aRandomKiwi.ARS
             return str.Substring(0, position) + replace + str.Substring(position + term.Length);
         }
 
+
+        public static void moveToTrash(string prefixedFileName)
+        {
+            try
+            {
+                // extraction du dosssier d'origine et du nom brut
+                string originFolder = "Default";
+                string baseName = prefixedFileName;
+                int idx = prefixedFileName.IndexOf(VFOLDERSEP, StringComparison.Ordinal);
+                if (idx >= 0)
+                {
+                    originFolder = prefixedFileName.Substring(0, idx);
+                    baseName = prefixedFileName.Substring(idx + VFOLDERSEP.Length);
+                }
+
+                string trashPrefixedName = $"{TRASH_FOLDER}{VFOLDERSEP}{originFolder}__{baseName}";
+
+                // Gestion des doublons dans la corbeille
+                string savesDir = getBasePathSaves();
+                string srcRws = Path.Combine(savesDir, prefixedFileName + ".rws");
+                string dstRws = Path.Combine(savesDir, trashPrefixedName + ".rws");
+                int suffix = 1;
+                while (File.Exists(dstRws))
+                {
+                    trashPrefixedName = $"{TRASH_FOLDER}{VFOLDERSEP}{originFolder}__{baseName} ({suffix++})";
+                    dstRws = Path.Combine(savesDir, trashPrefixedName + ".rws");
+                }
+
+                if (File.Exists(srcRws))
+                    File.Move(srcRws, dstRws);
+
+                // Déplacement de la preview
+                string previewDir = getBasePathRSPreviews();
+                string srcPrev = Path.Combine(previewDir, prefixedFileName + ".dat");
+                if (!File.Exists(srcPrev))
+                    srcPrev = Path.Combine(previewDir, prefixedFileName + ".jpg");
+                if (File.Exists(srcPrev))
+                {
+                    string dstPrev = Path.Combine(previewDir, trashPrefixedName + ".dat");
+                    File.Move(srcPrev, dstPrev);
+                    updateCachedPreviewPath(srcPrev, dstPrev);
+                }
+
+                // move des meta + ajout du ts de suppression
+                string metaDir = getBasePathRSMeta();
+                string srcMeta = Path.Combine(metaDir, prefixedFileName + ".dat");
+                var meta = getSaveMeta(prefixedFileName) ?? new Dictionary<string, string>();
+                meta["deletedAt"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+
+                cachedMeta.Remove(prefixedFileName);
+                if (File.Exists(srcMeta))
+                    File.Delete(srcMeta);
+
+                string dstMeta = Path.Combine(metaDir, trashPrefixedName + ".dat");
+                cachedMeta[trashPrefixedName] = meta;
+                serialize(meta, dstMeta);
+            }
+            catch (Exception e)
+            {
+                logMsg("moveToTrash error : " + e.Message);
+            }
+        }
+
+        public static void restoreFromTrash(string trashPrefixedName)
+        {
+            try
+            {
+                string payload = getFilenameWithoutVF(trashPrefixedName);
+                string targetFolder = "Default";
+                string baseName = payload;
+
+                int sepIdx = payload.IndexOf("__", StringComparison.Ordinal);
+                if (sepIdx > 0)
+                {
+                    string parsedFolder = payload.Substring(0, sepIdx);
+                    baseName = payload.Substring(sepIdx + 2);
+
+                    if (!string.IsNullOrEmpty(parsedFolder) && !parsedFolder.Equals(TRASH_FOLDER, StringComparison.OrdinalIgnoreCase))
+                    {
+                        targetFolder = parsedFolder;
+                        if (targetFolder != "Default" && !Settings.folders.Contains(targetFolder))
+                        {
+                            Settings.folders.Add(targetFolder);
+                            curModRef?.WriteSettings();
+                        }
+                    }
+                }
+
+                string restoredPrefixed = (targetFolder == "Default") ? baseName : $"{targetFolder}{VFOLDERSEP}{baseName}";
+                string savesDir = getBasePathSaves();
+                string srcRws = Path.Combine(savesDir, trashPrefixedName + ".rws");
+                string dstRws = Path.Combine(savesDir, restoredPrefixed + ".rws");
+
+                int suffix = 1;
+                while (File.Exists(dstRws))
+                {
+                    string newBase = $"{baseName} #{suffix++}";
+                    restoredPrefixed = (targetFolder == "Default") ? newBase : $"{targetFolder}{VFOLDERSEP}{newBase}";
+                    dstRws = Path.Combine(savesDir, restoredPrefixed + ".rws");
+                }
+
+                if (File.Exists(srcRws))
+                    File.Move(srcRws, dstRws);
+
+                // Restauration de la preview
+                string previewDir = getBasePathRSPreviews();
+                string srcPrev = Path.Combine(previewDir, trashPrefixedName + ".dat");
+                if (File.Exists(srcPrev))
+                {
+                    string dstPrev = Path.Combine(previewDir, restoredPrefixed + ".dat");
+                    File.Move(srcPrev, dstPrev);
+                    updateCachedPreviewPath(srcPrev, dstPrev);
+                }
+
+                // restauration des meta (en retirant deletedAt)
+                string metaDir = getBasePathRSMeta();
+                string srcMeta = Path.Combine(metaDir, trashPrefixedName + ".dat");
+                var meta = getSaveMeta(trashPrefixedName);
+                cachedMeta.Remove(trashPrefixedName);
+                if (File.Exists(srcMeta))
+                    File.Delete(srcMeta);
+
+                if (meta != null)
+                {
+                    meta.Remove("deletedAt");
+                    string dstMeta = Path.Combine(metaDir, restoredPrefixed + ".dat");
+                    cachedMeta[restoredPrefixed] = meta;
+                    serialize(meta, dstMeta);
+                }
+            }
+            catch (Exception e)
+            {
+                logMsg("restoreFromTrash error : " + e.Message);
+            }
+        }
+
+        public static void purgeExpiredTrashAsync(int retentionDays)
+        {
+            if (retentionDays <= 0)
+                return;
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    long cutoffUnix = DateTimeOffset.UtcNow.AddDays(-retentionDays).ToUnixTimeSeconds();
+                    string savesDir = getBasePathSaves();
+                    string trashPrefix = TRASH_FOLDER + VFOLDERSEP;
+
+                    foreach (string rwsPath in Directory.EnumerateFiles(savesDir, trashPrefix + "*.rws"))
+                    {
+                        string trashPrefixedName = Path.GetFileNameWithoutExtension(rwsPath);
+                        string metaPath = Path.Combine(getBasePathRSMeta(), trashPrefixedName + ".dat");
+
+                        bool expired = false;
+                        var meta = unserialize(metaPath);
+                        if (meta != null && meta.TryGetValue("deletedAt", out string delStr) && long.TryParse(delStr, out long delUnix))
+                        {
+                            expired = delUnix < cutoffUnix;
+                        }
+                        else
+                        {
+                            // fallback sur la date de modif du fichier si le .dat est absent
+                            expired = File.GetLastWriteTimeUtc(rwsPath) < DateTimeOffset.UtcNow.AddDays(-retentionDays).UtcDateTime;
+                        }
+
+                        if (expired)
+                        {
+                            try { File.Delete(rwsPath); } catch { }
+                            string prevDat = Path.Combine(getBasePathRSPreviews(), trashPrefixedName + ".dat");
+                            if (File.Exists(prevDat))
+                                try { File.Delete(prevDat); } catch { }
+                            if (File.Exists(metaPath))
+                                try { File.Delete(metaPath); } catch { }
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    logMsg("purgeExpiredTrashAsync error : " + e.Message);
+                }
+            });
+        }
+
+        public static string getTrashRemainingTimeText(string trashPrefixedName)
+        {
+            if (Settings.trashRetentionDays <= 0)
+                return null;
+
+            var meta = getSaveMeta(trashPrefixedName);
+            if (meta == null || !meta.TryGetValue("deletedAt", out string delStr) || !long.TryParse(delStr, out long delUnix))
+                return null;
+
+            long expireUnix = delUnix + (Settings.trashRetentionDays * 86400L);
+            long remainingSec = expireUnix - DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+            if (remainingSec <= 0)
+                return "< 1h";
+
+            TimeSpan ts = TimeSpan.FromSeconds(remainingSec);
+            if (ts.TotalDays >= 1)
+                return $"{(int)ts.TotalDays}{"LetterDay".Translate()} {ts.Hours}{"LetterHour".Translate()}";
+            if (ts.TotalHours >= 1)
+                return $"{(int)ts.TotalHours}{"LetterHour".Translate()}";
+
+            return "< 1h";
+        }
+
         public static List<string> negativeIncidents = null;
         public static List<string> positiveIncidents = null;
         static public bool focusedNameArea = false;
@@ -813,6 +1034,7 @@ namespace aRandomKiwi.ARS
         public static GCQS GCQSI;
         public static readonly string VFOLDERSEP = "#§#";
         public static readonly string OPTNSTART = "-            ";
+        public static readonly string TRASH_FOLDER = "__Trash__";
         public static RimSaves curModRef;
         public static readonly string RSRelease = "RimSaves NX rev28";
     }

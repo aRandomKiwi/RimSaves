@@ -11,6 +11,10 @@ namespace aRandomKiwi.ARS
     [StaticConstructorOnStartup]
     static class Tex
     {
+        public static readonly Texture2D texMoveOutTrash;
+        public static readonly Texture2D texMoveToTrashSelected;
+        public static readonly Texture2D texFolderToTrash;
+        public static readonly Texture2D texTrash;
         public static readonly Texture2D texDeleteFolder;
         public static readonly Texture2D texDeleteSelected;
         public static readonly Texture2D texDeleteX;
@@ -45,6 +49,10 @@ namespace aRandomKiwi.ARS
         {
             try
             {
+                texMoveOutTrash = ContentFinder<Texture2D>.Get("UI/MoveOutTrash", true);
+                texMoveToTrashSelected = ContentFinder<Texture2D>.Get("UI/MoveToTrashSelected", true);
+                texFolderToTrash = ContentFinder<Texture2D>.Get("UI/FolderToTrash", true);
+                texTrash = ContentFinder<Texture2D>.Get("UI/Trash", true);
                 texDeleteFolder = ContentFinder<Texture2D>.Get("UI/DeleteFolder2", true);
                 texDeleteSelected = ContentFinder<Texture2D>.Get("UI/DeleteSelected", true);
                 texDeleteX = ContentFinder<Texture2D>.Get("UI/DeleteX", true);

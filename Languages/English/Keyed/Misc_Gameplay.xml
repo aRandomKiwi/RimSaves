@@ -5,6 +5,7 @@
 	<ARS_SettingsQSGeneralSection>Quicksaves</ARS_SettingsQSGeneralSection>
 	<ARS_SettingsQSSection>Quicksave shortcut</ARS_SettingsQSSection>
 	<ARS_SettingsPreviews>Saves previews</ARS_SettingsPreviews>
+	<ARS_SettingsTrashSection>Trash</ARS_SettingsTrashSection>
 	
 	<ARS_SettingsBindingHomeEnd>Quicksave : CTRL+HOME, Quickload : CTRL+END</ARS_SettingsBindingHomeEnd>
 	<ARS_SettingsBindingF5F9>Quicksave : F5, Quickload : F9</ARS_SettingsBindingF5F9>
@@ -88,4 +89,34 @@
 	
 	<ARS_SearchInNotes>Include notes in search</ARS_SearchInNotes>
 	<ARS_SearchInNotesTooltip>Allows the search bar to also filter savegames based on the text inside their custom notes.</ARS_SearchInNotesTooltip>
+
+	<!-- Trash -->
+	<ARS_TrashFolderName>Trash</ARS_TrashFolderName>
+	<ARS_ToolTipOpenTrash>Open trash</ARS_ToolTipOpenTrash>
+	<ARS_ToolTipExitTrash>Exit trash</ARS_ToolTipExitTrash>
+	<ARS_RestoreSaveBtn>Restore</ARS_RestoreSaveBtn>
+	<ARS_ToolTipEmptyTrash>Empty trash permanently</ARS_ToolTipEmptyTrash>
+	<ARS_ConfirmEmptyTrashTitle>Empty trash</ARS_ConfirmEmptyTrashTitle>
+	<ARS_ConfirmEmptyTrashDesc>Do you want to permanently delete all savegames in the trash? This action cannot be undone.</ARS_ConfirmEmptyTrashDesc>
+	<ARS_ConfirmTrashMove>Ask confirmation before moving to trash</ARS_ConfirmTrashMove>
+	<ARS_ConfirmTrashMoveTooltip>Displays a confirmation dialog before moving savegames to the trash. Permanent deletion always asks for confirmation.</ARS_ConfirmTrashMoveTooltip>
+	<ARS_ConfirmTrashSave>Move savegame "{0}" to the trash?</ARS_ConfirmTrashSave>
+	<ARS_ConfirmTrashSelectedTitle>Move to trash</ARS_ConfirmTrashSelectedTitle>
+	<ARS_ConfirmTrashSelectedDesc>Do you want to move the {0} selected savegame(s) to the trash?</ARS_ConfirmTrashSelectedDesc>
+	<ARS_MassRestoreSelectedSaves>Restore selected savegames to their original folder</ARS_MassRestoreSelectedSaves>
+	<ARS_ConfirmMassRestoreTitle>Restore savegames</ARS_ConfirmMassRestoreTitle>
+	<ARS_ConfirmMassRestoreDesc>Do you want to restore the {0} selected savegame(s) to their original folder?</ARS_ConfirmMassRestoreDesc>
+	<ARS_MassRestoreSuccess>{0} savegame(s) successfully restored.</ARS_MassRestoreSuccess>
+	<ARS_SingleRestoreSuccess>Savegame "{0}" has been restored.</ARS_SingleRestoreSuccess>
+	<ARS_TrashBannerInfo>Original folder: {0}&#10;Auto-deletion in: {1}</ARS_TrashBannerInfo>
+	<ARS_TrashBannerOriginOnly>Original folder: {0}</ARS_TrashBannerOriginOnly>
+	<ARS_ConfirmTrashFolderTitle>Move folder to trash</ARS_ConfirmTrashFolderTitle>
+	<ARS_ConfirmTrashFolderDesc>Do you want to delete the folder "{0}" and move all its savegames to the trash?</ARS_ConfirmTrashFolderDesc>
+	<ARS_ToolTipTrashFolder>Delete folder and move its savegames to trash</ARS_ToolTipTrashFolder>
+	<ARS_ToolTipTrashSelSaves>Move selected savegames to trash</ARS_ToolTipTrashSelSaves>
+	<ARS_ToolTipTrashSingleSave>Move this savegame to trash</ARS_ToolTipTrashSingleSave>
+
+	<ARS_EnableTrash>Enable trash</ARS_EnableTrash>
+	<ARS_EnableTrashTooltip>Moves deleted savegames to a trash folder instead of permanently deleting them immediately.</ARS_EnableTrashTooltip>
+	<ARS_TrashRetentionDays>Retention period before permanent deletion: {0} day(s)</ARS_TrashRetentionDays>
 </LanguageData>

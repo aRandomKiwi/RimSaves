@@ -5,6 +5,7 @@
 	<ARS_SettingsQSGeneralSection>Sauvegardes rapides</ARS_SettingsQSGeneralSection>
 	<ARS_SettingsQSSection>Sauvegarde rapide (raccourcis clavier)</ARS_SettingsQSSection>
 	<ARS_SettingsPreviews>Aperçus des sauvegardes</ARS_SettingsPreviews>
+	<ARS_SettingsTrashSection>Corbeille</ARS_SettingsTrashSection>
 	
 	<ARS_SettingsBindingHomeEnd>Sauvegarde rapide : CTRL+HOME, chargement rapide : CTRL+END</ARS_SettingsBindingHomeEnd>
 	<ARS_SettingsBindingF5F9>Sauvegarde rapide : F5, chargement rapide : F9</ARS_SettingsBindingF5F9>
@@ -86,4 +87,34 @@
 	
 	<ARS_SearchInNotes>Inclure les notes dans la recherche</ARS_SearchInNotes>
 	<ARS_SearchInNotesTooltip>Permet à la barre de recherche de filtrer également les sauvegardes en fonction du texte contenu dans leurs notes personnalisées.</ARS_SearchInNotesTooltip>
+	
+	<!-- Corbeille -->
+	<ARS_TrashFolderName>Corbeille</ARS_TrashFolderName>
+	<ARS_ToolTipOpenTrash>Ouvrir la corbeille</ARS_ToolTipOpenTrash>
+	<ARS_ToolTipExitTrash>Quitter la corbeille</ARS_ToolTipExitTrash>
+	<ARS_RestoreSaveBtn>Restaurer</ARS_RestoreSaveBtn>
+	<ARS_ToolTipEmptyTrash>Vider définitivement la corbeille</ARS_ToolTipEmptyTrash>
+	<ARS_ConfirmEmptyTrashTitle>Vider la corbeille</ARS_ConfirmEmptyTrashTitle>
+	<ARS_ConfirmEmptyTrashDesc>Voulez-vous supprimer définitivement toutes les sauvegardes présentes dans la corbeille ? Cette action est irréversible.</ARS_ConfirmEmptyTrashDesc>
+	<ARS_ConfirmTrashMove>Demander confirmation avant de déplacer vers la corbeille</ARS_ConfirmTrashMove>
+	<ARS_ConfirmTrashMoveTooltip>Affiche une fenêtre de confirmation avant d'envoyer une ou plusieurs sauvegardes dans la corbeille. La suppression définitive demande toujours confirmation.</ARS_ConfirmTrashMoveTooltip>
+	<ARS_ConfirmTrashSave>Déplacer la sauvegarde "{0}" dans la corbeille ?</ARS_ConfirmTrashSave>
+	<ARS_ConfirmTrashSelectedTitle>Déplacer vers la corbeille</ARS_ConfirmTrashSelectedTitle>
+	<ARS_ConfirmTrashSelectedDesc>Voulez-vous déplacer les {0} sauvegarde(s) sélectionnée(s) vers la corbeille ?</ARS_ConfirmTrashSelectedDesc>
+	<ARS_MassRestoreSelectedSaves>Restaurer les sauvegardes sélectionnées vers leur dossier d'origine</ARS_MassRestoreSelectedSaves>
+	<ARS_ConfirmMassRestoreTitle>Restaurer les sauvegardes</ARS_ConfirmMassRestoreTitle>
+	<ARS_ConfirmMassRestoreDesc>Voulez-vous restaurer les {0} sauvegarde(s) sélectionnée(s) vers leur dossier d'origine ?</ARS_ConfirmMassRestoreDesc>
+	<ARS_MassRestoreSuccess>{0} sauvegarde(s) restaurée(s) avec succès.</ARS_MassRestoreSuccess>
+	<ARS_SingleRestoreSuccess>La sauvegarde "{0}" a été restaurée.</ARS_SingleRestoreSuccess>
+	<ARS_TrashBannerInfo>Dossier d'origine : {0}&#10;Suppression automatique dans : {1}</ARS_TrashBannerInfo>
+	<ARS_TrashBannerOriginOnly>Dossier d'origine : {0}</ARS_TrashBannerOriginOnly>
+	<ARS_ConfirmTrashFolderTitle>Envoyer le dossier à la corbeille</ARS_ConfirmTrashFolderTitle>
+	<ARS_ConfirmTrashFolderDesc>Voulez-vous supprimer le dossier "{0}" et envoyer toutes ses sauvegardes dans la corbeille ?</ARS_ConfirmTrashFolderDesc>
+	<ARS_ToolTipTrashFolder>Supprimer le dossier et envoyer ses sauvegardes à la corbeille</ARS_ToolTipTrashFolder>
+	<ARS_ToolTipTrashSelSaves>Déplacer les sauvegardes sélectionnées vers la corbeille</ARS_ToolTipTrashSelSaves>
+	<ARS_ToolTipTrashSingleSave>Déplacer cette sauvegarde vers la corbeille</ARS_ToolTipTrashSingleSave>
+
+	<ARS_EnableTrash>Activer la corbeille</ARS_EnableTrash>
+	<ARS_EnableTrashTooltip>Déplace les sauvegardes supprimées dans une corbeille au lieu de les effacer immédiatement du disque.</ARS_EnableTrashTooltip>
+	<ARS_TrashRetentionDays>Durée de conservation avant suppression définitive : {0} jour(s)</ARS_TrashRetentionDays>
 </LanguageData>

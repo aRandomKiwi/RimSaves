@@ -21,69 +21,73 @@ namespace aRandomKiwi.ARS
             base.GetSettings<Settings>();
             Utils.curModRef = this;
 
+            //lancement du nettoyage automtique de la corbeille 
+            if (Settings.enableTrash)
+            {
+                Utils.purgeExpiredTrashAsync(Settings.trashRetentionDays);
+            }
+
             //Check for missing virtual folders
             try
             {
-                string text = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                DirectoryInfo directoryInfo1 = new DirectoryInfo(text);
-                if (!directoryInfo1.Exists)
+                string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+                if (!Directory.Exists(savesDir))
                 {
-                    directoryInfo1.Create();
+                    Directory.CreateDirectory(savesDir);
                 }
 
-                DirectoryInfo directoryInfo = new DirectoryInfo(text);
-                if (!directoryInfo.Exists)
+                bool settingsModified = false;
+
+                // Ensure "Default" is always first
+                if (!Settings.folders.Contains("Default"))
                 {
-                    directoryInfo.Create();
+                    Settings.folders.Insert(0, "Default");
+                    settingsModified = true;
                 }
 
-                IOrderedEnumerable<FileInfo>  listSaves = from f in directoryInfo.GetFiles()
-                                    where f.Extension == ".rws"
-                                    orderby f.LastWriteTime descending
-                                    select f;
-                int pos1;
-                int pos2;
+                var knownFolders = new HashSet<string>(Settings.folders, StringComparer.OrdinalIgnoreCase);
 
-                foreach (var file in listSaves)
+                foreach (string filePath in Directory.EnumerateFiles(savesDir, "*.rws"))
                 {
-                    //A Virtual folder is present
-                    if (file.FullName.Contains(Utils.VFOLDERSEP))
+                    string fileName = Path.GetFileName(filePath);
+                    int sepIdx = fileName.IndexOf(Utils.VFOLDERSEP, StringComparison.Ordinal);
+                    if (sepIdx <= 0)
+                        continue;
+
+                    string vf = fileName.Substring(0, sepIdx);
+
+                    // Ignore le dossier "Trash" et "Default"
+                    if (vf.Equals(Utils.TRASH_FOLDER, StringComparison.OrdinalIgnoreCase)
+                        || vf.Equals("Default", StringComparison.OrdinalIgnoreCase))
                     {
-                        pos1 = 0;
-                        pos2 = 0;
-                        //Obtaining the virtual folder
+                        continue;
+                    }
 
-                        Utils.getVFPosFromPath(file.FullName, out pos1, out pos2);
-                        string vf = file.FullName.Substring(pos1, pos2 - pos1);
-                        bool present = false;
-                        //If vf not present in the internal list we add it
-                        foreach (var el in Settings.folders)
-                        {
-                            if(el == vf)
-                            {
-                                present = true;
-                                break;
-                            }
-                        }
-
-                        //If not already present we add it
-                        if (!present && !Settings.folders.Contains(vf, StringComparer.OrdinalIgnoreCase) &&  vf.ToLower() != "default") {
-                            Settings.folders.Add(vf);
-                            this.WriteSettings();
-                         }
+                    if (knownFolders.Add(vf))
+                    {
+                        Settings.folders.Add(vf);
+                        settingsModified = true;
                     }
                 }
-                //If folder by default not present we add it
-                if (!Settings.folders.Contains("Default"))
-                    Settings.folders.Insert(0,"Default");
+
+                // Une seule écriture disque à la fin si au moins un dossier a été ajouté
+                if (settingsModified)
+                {
+                    this.WriteSettings();
+                }
 
                 Log.Message(Utils.RSRelease);
             }
             catch (Exception e)
             {
-                Utils.logMsg("Error in checking for missing folders : "+e.Message);
+                Utils.logMsg("Error in checking for missing folders : " + e.Message);
             }
-            comp = GameObject.Find("Camera").AddComponent<ScreenRecorder>() as ScreenRecorder;
+            if (comp == null)
+            {
+                GameObject recorderObj = new GameObject("RimSaves_ScreenRecorder");
+                UnityEngine.Object.DontDestroyOnLoad(recorderObj);
+                comp = recorderObj.AddComponent<ScreenRecorder>();
+            }
         }
 
         public void Save()

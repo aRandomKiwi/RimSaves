@@ -30,11 +30,15 @@ namespace aRandomKiwi.ARS
         // Caches
         private static string cachedSelectedSave = null;
         private static string cachedSelectedSaveSizeStr = "";
+        private static string cachedSelectedTrashInfo = "";
         private static Texture2D cachedSelectedPreview = null;
 
         private static string cachedFolderForCount = null;
         private static int cachedFolderSaveCount = 0;
         private static float lastFolderCountCheckTime = -10f;
+
+        private static int cachedTrashCount = 0;
+        private static float lastTrashCountCheckTime = -10f;
 
         private static readonly Dictionary<string, string> cachedMetaLabelKeys = new Dictionary<string, string>();
 
@@ -42,9 +46,11 @@ namespace aRandomKiwi.ARS
         {
             cachedSelectedSave = null;
             cachedSelectedSaveSizeStr = "";
+            cachedSelectedTrashInfo = "";
             cachedSelectedPreview = null;
             cachedFolderForCount = null;
             lastFolderCountCheckTime = -10f;
+            lastTrashCountCheckTime = -10f;
             noteScrollPosition = Vector2.zero;
         }
 
@@ -88,6 +94,14 @@ namespace aRandomKiwi.ARS
                 {
                     return true;
                 }
+
+                if (Settings.curFolder == Utils.TRASH_FOLDER)
+                {
+                    Settings.curFolder = "Default";
+                    Utils.curModRef.WriteSettings();
+                    Traverse.Create(__instance).Method("ReloadFiles").GetValue();
+                }
+
                 Utils.focusedNameArea = false;
                 Utils.DialogNeedOrdering = true;
                 InvalidateDialogCaches();
@@ -96,6 +110,8 @@ namespace aRandomKiwi.ARS
                 Utils.initDialog = true;
                 Utils.selectedSave = "";
                 Utils.selectedSaves.Clear();
+                Utils.selectedSavesToRestore.Clear();
+
                 if (Settings.uniqueSaveName)
                 {
                     if (UniqueSuffixRegex.IsMatch(___typingName))
@@ -189,9 +205,12 @@ namespace aRandomKiwi.ARS
                     searchSelRectIcon.height = 32f;
                     searchSelRectIcon.x = 340f;
 
-                    // Folder selector
+                    bool isInTrash = (Settings.curFolder == Utils.TRASH_FOLDER);
+                    bool showTrashBtn = (Settings.enableTrash || isInTrash);
+
+                    // Folder selector : n'enlève les 36f que si le bouton Corbeille est visible (aucun gap sinon)
                     Rect folderSelRect = new Rect(inRect.AtZero());
-                    folderSelRect.width = inRect.width - 340f - 150f - 8f - 36f - 36f - 36f;
+                    folderSelRect.width = inRect.width - 340f - 150f - 8f - 36f - 36f - 36f - (showTrashBtn ? 36f : 0f);
                     folderSelRect.x = 374f;
                     folderSelRect.y += 36f;
                     folderSelRect.height = 32f;
@@ -213,8 +232,15 @@ namespace aRandomKiwi.ARS
                     Rect folderSelRectBtnDel = new Rect(folderSelRectBtnMassMove);
                     folderSelRectBtnDel.x += folderSelRectBtnMassMove.width + 4f;
 
-                    Rect folderSelAllSaves = new Rect(folderSelRectBtnDel);
-                    folderSelAllSaves.x += folderSelRectBtnDel.width + 4f;
+                    Rect folderSelTrashBtn = new Rect(folderSelRectBtnDel);
+                    if (showTrashBtn)
+                    {
+                        folderSelTrashBtn.x += folderSelRectBtnDel.width + 4f;
+                    }
+
+                    // Bouton "Tout sélectionner" placé tout à droite (après la corbeille si affichée, ou directement après Supprimer sinon)
+                    Rect folderSelAllSaves = new Rect(showTrashBtn ? folderSelTrashBtn : folderSelRectBtnDel);
+                    folderSelAllSaves.x += 36f;
 
                     // Mise en cache de la preview et de la taille disque pour éviter File.Exists / FileInfo à chaque frame
                     if (Utils.selectedSave != cachedSelectedSave)
@@ -222,6 +248,7 @@ namespace aRandomKiwi.ARS
                         cachedSelectedSave = Utils.selectedSave;
                         cachedSelectedPreview = null;
                         cachedSelectedSaveSizeStr = "";
+
 
                         if (!string.IsNullOrEmpty(cachedSelectedSave))
                         {
@@ -236,6 +263,22 @@ namespace aRandomKiwi.ARS
                             string saveFilePath = Path.Combine(Utils.getBasePathSaves(), cachedSelectedSave + ".rws");
                             if (File.Exists(saveFilePath))
                                 cachedSelectedSaveSizeStr = Utils.FormatSize(new FileInfo(saveFilePath).Length);
+                        }
+
+                        cachedSelectedTrashInfo = "";
+                        if (isInTrash && !string.IsNullOrEmpty(cachedSelectedSave))
+                        {
+                            string remaining = Utils.getTrashRemainingTimeText(cachedSelectedSave);
+                            string payload = Utils.getFilenameWithoutVF(cachedSelectedSave);
+                            string originFolder = "Default";
+                            int sepIdx = payload.IndexOf("__", StringComparison.Ordinal);
+                            if (sepIdx > 0)
+                                originFolder = payload.Substring(0, sepIdx);
+
+                            if (!string.IsNullOrEmpty(remaining))
+                                cachedSelectedTrashInfo = "ARS_TrashBannerInfo".Translate(originFolder, remaining).ToString();
+                            else
+                                cachedSelectedTrashInfo = "ARS_TrashBannerOriginOnly".Translate(originFolder).ToString();
                         }
                     }
 
@@ -352,6 +395,30 @@ namespace aRandomKiwi.ARS
                         }
                     }
 
+                    // Cadre d'information de corbeille (entre la note et les métadonnées, visible uniquement dans la corbeille)
+                    if (isInTrash && !string.IsNullOrEmpty(cachedSelectedTrashInfo))
+                    {
+                        float padding = 6f;
+                        float textWidth = 335f - (padding * 2f);
+                        float textHeight = Text.CalcHeight(cachedSelectedTrashInfo, textWidth);
+                        float boxHeight = textHeight + (padding * 2f);
+
+                        Rect trashBoxRect = new Rect(0f, metaStartY, 335f, boxHeight);
+
+                        // fnd rouge/bordeaux sombre + bordure corail pour signaler l'état poubell
+                        Widgets.DrawBoxSolidWithOutline(
+                            trashBoxRect,
+                            new Color(0.28f, 0.12f, 0.12f, 0.85f),
+                            new Color(0.68f, 0.28f, 0.28f, 0.90f)
+                        );
+
+                        GUI.color = new Color(1f, 0.78f, 0.75f);
+                        Widgets.Label(trashBoxRect.ContractedBy(padding), cachedSelectedTrashInfo);
+                        GUI.color = Color.white;
+
+                        metaStartY = trashBoxRect.yMax + 6f;
+                    }
+
                     // Selected map meta data (ajusté automatiquement sous le cadre de note)
                     float metaHeight = (630f - ___bottomAreaHeight) - metaStartY;
                     if (isSaveDialog)
@@ -433,8 +500,9 @@ namespace aRandomKiwi.ARS
 
                     // Folder icon & button
                     Widgets.ButtonImage(new Rect(340f, 36f, 32f, 32f), Tex.texFolder, Color.white, Color.white);
-                    GUI.color = Color.green;
-                    if (Widgets.ButtonText(folderSelRect, Settings.curFolder))
+                    GUI.color = isInTrash ? new Color(1f, 0.55f, 0.35f) : Color.green;
+                    string folderDisplayLabel = isInTrash ? "ARS_TrashFolderName".Translate().ToString() : Settings.curFolder;
+                    if (Widgets.ButtonText(folderSelRect, folderDisplayLabel))
                     {
                         Utils.showFolderList(delegate (string cfolder)
                         {
@@ -445,7 +513,7 @@ namespace aRandomKiwi.ARS
                                 InvalidateDialogCaches();
                             }
                             Utils.changeFolder(cfolder, __instance);
-                        }, "");
+                        }, "", true, true);
                     }
 
                     GUI.color = Color.white;
@@ -502,8 +570,9 @@ namespace aRandomKiwi.ARS
                     }
                     TooltipHandler.TipRegion(folderSelRectBtnAdd, "ARS_ToolTipAddFolder".Translate());
 
-                    Texture2D texEdit = (Settings.curFolder == "Default") ? Tex.texEditDisabled : Tex.texEdit;
-                    if (Widgets.ButtonImageWithBG(folderSelRectBtnEdit, texEdit, new Vector2(24f, 24f)))
+                    bool canEditFolder = (Settings.curFolder != "Default" && !isInTrash);
+                    Texture2D texEdit = canEditFolder ? Tex.texEdit : Tex.texEditDisabled;
+                    if (Widgets.ButtonImageWithBG(folderSelRectBtnEdit, texEdit, new Vector2(24f, 24f)) && canEditFolder)
                     {
                         if (Settings.curFolder != "Default")
                         {
@@ -532,72 +601,235 @@ namespace aRandomKiwi.ARS
 
                     bool massMoveAllowed = Utils.selectedSaves.Count > 0;
                     Texture2D texMove = massMoveAllowed ? Tex.texMove : Tex.texMoveDisabled;
+                    if (isInTrash && texMove == Tex.texMove)
+                    {
+                        texMove = Tex.texMoveOutTrash;
+                    }
                     if (Widgets.ButtonImageWithBG(folderSelRectBtnMassMove, texMove, new Vector2(24f, 24f)) && massMoveAllowed)
                     {
-                        Utils.showFolderList(delegate (string cfolder)
+                        if (isInTrash)
                         {
-                            Utils.selectedSavesToMove.AddRange(Utils.selectedSaves);
-                            Utils.selectedSavesToMoveFolder = cfolder;
-                            Utils.selectedSaves.Clear();
-                        }, Settings.curFolder);
-                    }
-                    TooltipHandler.TipRegion(folderSelRectBtnMassMove, "ARS_MassMoveSelectedSaves".Translate());
-
-                    Texture2D delTex = (Utils.selectedSaves.Count != 0) ? Tex.texDeleteSelected : Tex.texDeleteFolder;
-                    if (Widgets.ButtonImageWithBG(folderSelRectBtnDel, delTex, new Vector2(24f, 24f)))
-                    {
-                        if (Utils.selectedSaves.Count != 0)
-                        {
-                            Find.WindowStack.Add(new Dialog_Msg("ARS_ConfirmRemoveSelectedFilesTitle".Translate(), "ARS_ConfirmRemoveSelectedFilesDesc".Translate(Utils.selectedSaves.Count), delegate
-                            {
-                                Utils.selectedSavesToDelete.AddRange(Utils.selectedSaves);
-                                Utils.selectedSaves.Clear();
-                            }, false, Color.red));
+                            int count = Utils.selectedSaves.Count;
+                            Find.WindowStack.Add(new Dialog_Msg(
+                                "ARS_ConfirmMassRestoreTitle".Translate(),
+                                "ARS_ConfirmMassRestoreDesc".Translate(count),
+                                delegate
+                                {
+                                    Utils.selectedSavesToRestore.AddRange(Utils.selectedSaves);
+                                    Utils.selectedSaves.Clear();
+                                    Messages.Message("ARS_MassRestoreSuccess".Translate(count), MessageTypeDefOf.TaskCompletion, false);
+                                },
+                                false,
+                                Color.green
+                            ));
                         }
                         else
                         {
-                            Find.WindowStack.Add(new Dialog_Msg("ARS_ConfirmRemoveFolderTitle".Translate(), "ARS_ConfirmRemoveFolderDesc".Translate(), delegate
+                            Utils.showFolderList(delegate (string cfolder)
                             {
-                                foreach (FileInfo current in GenFilePaths.AllSavedGameFiles)
+                                Utils.selectedSavesToMove.AddRange(Utils.selectedSaves);
+                                Utils.selectedSavesToMoveFolder = cfolder;
+                                Utils.selectedSaves.Clear();
+                            }, Settings.curFolder);
+                        }
+                    }
+                    TooltipHandler.TipRegion(folderSelRectBtnMassMove, isInTrash ? "ARS_MassRestoreSelectedSaves".Translate() : "ARS_MassMoveSelectedSaves".Translate());
+
+                    bool canClickDeleteBtn = (Utils.selectedSaves.Count != 0) || !isInTrash || (___files.Count > 0);
+                    Texture2D delTex = (Utils.selectedSaves.Count != 0) ? Tex.texDeleteSelected : Tex.texDeleteFolder;
+                    if (showTrashBtn && !isInTrash)
+                    {
+                        delTex = (Utils.selectedSaves.Count != 0) ? Tex.texMoveToTrashSelected : Tex.texFolderToTrash;
+                    }
+                    if (Widgets.ButtonImageWithBG(folderSelRectBtnDel, delTex, new Vector2(24f, 24f)) && canClickDeleteBtn)
+                    {
+                        if (Utils.selectedSaves.Count != 0)
+                        {
+                            bool sendToTrash = (Settings.enableTrash && !isInTrash);
+
+                            if (sendToTrash && !Settings.confirmTrashMove)
+                            {
+                                Utils.selectedSavesToDelete.AddRange(Utils.selectedSaves);
+                                Utils.selectedSaves.Clear();
+                            }
+                            else
+                            {
+                                string titleKey = sendToTrash ? "ARS_ConfirmTrashSelectedTitle" : "ARS_ConfirmRemoveSelectedFilesTitle";
+                                string descKey = sendToTrash ? "ARS_ConfirmTrashSelectedDesc" : "ARS_ConfirmRemoveSelectedFilesDesc";
+
+                                Find.WindowStack.Add(new Dialog_Msg(titleKey.Translate(), descKey.Translate(Utils.selectedSaves.Count), delegate
                                 {
-                                    current.Delete();
+                                    Utils.selectedSavesToDelete.AddRange(Utils.selectedSaves);
+                                    Utils.selectedSaves.Clear();
+                                }, false, Color.red));
+                            }
+                        }
+                        else
+                        {
+                            bool sendFolderToTrash = (Settings.enableTrash && !isInTrash);
+
+                            string confirmTitleKey = isInTrash
+                                ? "ARS_ConfirmEmptyTrashTitle"
+                                : (sendFolderToTrash ? "ARS_ConfirmTrashFolderTitle" : "ARS_ConfirmRemoveFolderTitle");
+
+                            string confirmDescKey = isInTrash
+                                ? "ARS_ConfirmEmptyTrashDesc"
+                                : (sendFolderToTrash ? "ARS_ConfirmTrashFolderDesc" : "ARS_ConfirmRemoveFolderDesc");
+
+                            Find.WindowStack.Add(new Dialog_Msg(confirmTitleKey.Translate(), confirmDescKey.Translate(Settings.curFolder), delegate
+                            {
+                                string curPrefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
+                                bool isDefaultFolder = (curPrefix == "");
+                                string savesDir = Utils.getBasePathSaves();
+
+                                if (sendFolderToTrash)
+                                {
+                                    // Récupération des noms préfixés de toutes les sauvegardes du dossier courant
+                                    List<string> folderSaves = new List<string>();
+                                    foreach (string rwsFile in Directory.EnumerateFiles(savesDir, "*.rws"))
+                                    {
+                                        string fn = Path.GetFileName(rwsFile);
+                                        bool matchesFolder = isDefaultFolder
+                                            ? !fn.Contains(Utils.VFOLDERSEP)
+                                            : fn.StartsWith(curPrefix, StringComparison.Ordinal);
+
+                                        if (matchesFolder)
+                                            folderSaves.Add(Path.GetFileNameWithoutExtension(fn));
+                                    }
+
+                                    // Envoi propre de chaque sauvegarde (avec sa preview et ses métadonnées) dans la corbeille
+                                    foreach (string prefixedSave in folderSaves)
+                                    {
+                                        Utils.moveToTrash(prefixedSave);
+                                    }
+                                }
+                                else
+                                {
+                                    // Suppression définitive (corbeille désactivée OU vidage de la corbeille)
+                                    foreach (string rwsFile in Directory.EnumerateFiles(savesDir, "*.rws"))
+                                    {
+                                        string fn = Path.GetFileName(rwsFile);
+                                        bool matchesFolder = isDefaultFolder
+                                            ? !fn.Contains(Utils.VFOLDERSEP)
+                                            : fn.StartsWith(curPrefix, StringComparison.Ordinal);
+
+                                        if (matchesFolder)
+                                        {
+                                            try { File.Delete(rwsFile); } catch { }
+                                        }
+                                    }
+
+                                    string previewDir = Utils.getBasePathRSPreviews();
+                                    foreach (string prevFile in Directory.EnumerateFiles(previewDir))
+                                    {
+                                        string ext = Path.GetExtension(prevFile);
+                                        if (!ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".dat", StringComparison.OrdinalIgnoreCase))
+                                            continue;
+
+                                        string fn = Path.GetFileName(prevFile);
+                                        bool matchesFolder = isDefaultFolder
+                                            ? !fn.Contains(Utils.VFOLDERSEP)
+                                            : fn.StartsWith(curPrefix, StringComparison.Ordinal);
+
+                                        if (matchesFolder)
+                                        {
+                                            Utils.removeCachedPreview(prevFile);
+                                            try { File.Delete(prevFile); } catch { }
+                                        }
+                                    }
+
+                                    string metaDir = Utils.getBasePathRSMeta();
+                                    foreach (string metaFile in Directory.EnumerateFiles(metaDir, "*.dat"))
+                                    {
+                                        string fn = Path.GetFileName(metaFile);
+                                        bool matchesFolder = isDefaultFolder
+                                            ? !fn.Contains(Utils.VFOLDERSEP)
+                                            : fn.StartsWith(curPrefix, StringComparison.Ordinal);
+
+                                        if (matchesFolder)
+                                        {
+                                            Utils.cachedMeta.Remove(Path.GetFileNameWithoutExtension(fn));
+                                            try { File.Delete(metaFile); } catch { }
+                                        }
+                                    }
                                 }
 
-                                string text2 = Utils.getBasePathRSPreviews();
-                                string curPrefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
-                                DirectoryInfo directoryInfo = new DirectoryInfo(text2);
-                                IEnumerable<FileInfo> res = (curPrefix == "")
-                                    ? directoryInfo.GetFiles().Where(f => (f.Extension == ".jpg" || f.Extension == ".dat") && !f.FullName.Contains(Utils.VFOLDERSEP))
-                                    : directoryInfo.GetFiles().Where(f => (f.Extension == ".jpg" || f.Extension == ".dat") && f.FullName.Contains(curPrefix));
-
-                                foreach (var file in res)
-                                    file.Delete();
-
-                                text2 = Utils.getBasePathRSMeta();
-                                directoryInfo = new DirectoryInfo(text2);
-                                res = (curPrefix == "")
-                                    ? directoryInfo.GetFiles().Where(f => f.Extension == ".dat" && !f.FullName.Contains(Utils.VFOLDERSEP))
-                                    : directoryInfo.GetFiles().Where(f => f.Extension == ".dat" && f.FullName.Contains(curPrefix));
-
-                                foreach (var file in res)
-                                    file.Delete();
-
-                                if (Settings.curFolder != "Default")
+                                // Suppression du dossier virtuel vide (sauf "Default" et "__Trash__")
+                                if (!isDefaultFolder && !isInTrash)
                                     Settings.folders.Remove(Settings.curFolder);
 
                                 Utils.selectedSave = "";
                                 Utils.selectedSaves.Clear();
                                 InvalidateDialogCaches();
-                                Utils.changeFolder("Default", __instance);
+
+                                Utils.changeFolder(isInTrash ? Utils.TRASH_FOLDER : "Default", __instance);
                             }, false, Color.red));
                         }
                     }
 
-                    TooltipHandler.TipRegion(folderSelRectBtnDel, (Utils.selectedSaves.Count != 0) ? "ARS_ToolTipDelSelSaves".Translate() : "ARS_ToolTipDelFolder".Translate());
+                    bool trashModeActive = (Settings.enableTrash && !isInTrash);
+                    string delTooltipKey;
+                    if (Utils.selectedSaves.Count != 0)
+                        delTooltipKey = trashModeActive ? "ARS_ToolTipTrashSelSaves" : "ARS_ToolTipDelSelSaves";
+                    else if (isInTrash)
+                        delTooltipKey = "ARS_ToolTipEmptyTrash";
+                    else
+                        delTooltipKey = trashModeActive ? "ARS_ToolTipTrashFolder" : "ARS_ToolTipDelFolder";
+
+                    TooltipHandler.TipRegion(folderSelRectBtnDel, delTooltipKey.Translate());
+
                     GUI.color = Color.white;
 
                     Texture2D controlCheckSaves = (Utils.selectedSaves.Count != 0) ? Tex.texUnCheckAll : Tex.texCheckAll;
                     string controlCheckSavesTooltip = (Utils.selectedSaves.Count != 0) ? "ARS_ToolTipUnSelAllSaves" : "ARS_ToolTipSelAllSaves";
+
+                    if (showTrashBtn)
+                    {
+                        if (Time.realtimeSinceStartup - lastTrashCountCheckTime > 1.0f)
+                        {
+                            cachedTrashCount = isInTrash ? ___files.Count : Utils.getNbSavesInVF(Utils.TRASH_FOLDER);
+                            lastTrashCountCheckTime = Time.realtimeSinceStartup;
+                        }
+
+                        GUI.color = isInTrash ? new Color(1f, 0.45f, 0.45f) : Color.white;
+                        if (Widgets.ButtonImageWithBG(folderSelTrashBtn, Tex.texTrash, new Vector2(24f, 24f)))
+                        {
+                            string targetFolder = isInTrash ? "Default" : Utils.TRASH_FOLDER;
+                            Utils.selectedSave = "";
+                            Utils.selectedSaves.Clear();
+                            InvalidateDialogCaches();
+                            Utils.changeFolder(targetFolder, __instance);
+                        }
+                        GUI.color = Color.white;
+
+                        bool hasTrashItems = cachedTrashCount > 0;
+                        string badgeText = cachedTrashCount > 99 ? "99+" : cachedTrashCount.ToString();
+                        float badgeW = badgeText.Length > 2 ? 22f : 16f;
+                        Rect badgeRect = new Rect(folderSelTrashBtn.xMax - badgeW, folderSelTrashBtn.yMax - 14f, badgeW, 14f);
+
+                        Color badgeBg = hasTrashItems
+                            ? new Color(0.65f, 0.18f, 0.18f, 0.95f)  
+                            : new Color(0.22f, 0.22f, 0.22f, 0.90f); 
+
+                        Color badgeBorder = hasTrashItems
+                            ? new Color(0.95f, 0.55f, 0.55f, 1f)     
+                            : new Color(0.45f, 0.45f, 0.45f, 0.85f); 
+
+                        Widgets.DrawBoxSolidWithOutline(badgeRect, badgeBg, badgeBorder);
+
+                        Text.Font = GameFont.Tiny;
+                        Text.Anchor = TextAnchor.MiddleCenter;
+                        GUI.color = hasTrashItems ? Color.white : new Color(0.75f, 0.75f, 0.75f);
+                        Widgets.Label(badgeRect, badgeText);
+                        GUI.color = Color.white;
+                        Text.Anchor = TextAnchor.UpperLeft;
+                        Text.Font = GameFont.Small;
+
+                        string trashTooltip = isInTrash
+                            ? "ARS_ToolTipExitTrash".Translate().ToString()
+                            : $"{"ARS_ToolTipOpenTrash".Translate()} ({cachedTrashCount})";
+                        TooltipHandler.TipRegion(folderSelTrashBtn, trashTooltip);
+                    }
 
                     if (Widgets.ButtonImageWithBG(folderSelAllSaves, controlCheckSaves, new Vector2(24f, 24f)))
                     {
@@ -656,11 +888,33 @@ namespace aRandomKiwi.ARS
                             if (hasFilter && !MatchesFilter(fileNameWithoutExtension, prefixedFileName, filterLower))
                                 continue;
 
+                            string trashOriginFolder = null;
+                            if (isInTrash)
+                            {
+                                int sepIdx = fileNameWithoutExtension.IndexOf("__", StringComparison.Ordinal);
+                                if (sepIdx > 0)
+                                {
+                                    trashOriginFolder = fileNameWithoutExtension.Substring(0, sepIdx);
+                                    fileNameWithoutExtension = fileNameWithoutExtension.Substring(sepIdx + 2);
+                                }
+                            }
+
                             if (num2 == 0 && Utils.selectedSave == "")
                                 Utils.selectedSave = prefixedFileName;
 
                             bool needToBeDeleted = Utils.selectedSavesToDelete.Contains(prefixedFileName);
                             bool concernedByMassMove = Utils.selectedSavesToMove.Contains(prefixedFileName);
+
+                            bool concernedByMassRestore = Utils.selectedSavesToRestore.Contains(prefixedFileName);
+                            if (concernedByMassRestore)
+                            {
+                                Utils.restoreFromTrash(prefixedFileName);
+                                Utils.selectedSavesToRestore.Remove(prefixedFileName);
+                                if (Utils.selectedSave == prefixedFileName)
+                                    Utils.selectedSave = "";
+                                needReload = true;
+                                continue;
+                            }
 
                             // Virtualisation : on ne dessine pas les lignes hors de la zone visible (sauf si opération de masse en attente)
                             if (!needToBeDeleted && !concernedByMassMove && (num < visibleMinY || num > visibleMaxY))
@@ -700,16 +954,26 @@ namespace aRandomKiwi.ARS
                                 TooltipHandler.TipRegion(rectSelection, "ARS_SelectUnSelectSave".Translate());
 
                                 Rect rect2 = new Rect(rect.width - 72f, (rect.height - 28f) / 2f, 28f, 28f);
-                                if (needToBeDeleted || (!Settings.enableLiteMode && Widgets.ButtonImage(rect2, Tex.texDeleteX2, Color.white, GenUI.SubtleMouseoverColor)))
+                                Texture2D rowDelTex = (Settings.enableTrash && !isInTrash) ? Tex.texTrash : Tex.texDeleteX2;
+                                if (needToBeDeleted || (!Settings.enableLiteMode && Widgets.ButtonImage(rect2, rowDelTex, Color.white, GenUI.SubtleMouseoverColor)))
                                 {
                                     FileInfo localFile = current.FileInfo;
+                                    bool sendToTrash = (Settings.enableTrash && !isInTrash);
+
                                     Action confirm = delegate
                                     {
                                         try
                                         {
                                             Utils.selectedSaves.Remove(prefixedFileName);
-                                            localFile.Delete();
-                                            Utils.deleteSaveMetas(prefixedFileName);
+                                            if (sendToTrash)
+                                            {
+                                                Utils.moveToTrash(prefixedFileName);
+                                            }
+                                            else
+                                            {
+                                                localFile.Delete();
+                                                Utils.deleteSaveMetas(prefixedFileName);
+                                            }
 
                                             if (Utils.selectedSave == prefixedFileName)
                                             {
@@ -732,19 +996,29 @@ namespace aRandomKiwi.ARS
                                             Utils.logMsg("DeleteSave : " + e.Message);
                                         }
                                     };
-                                    if (needToBeDeleted)
+
+                                    bool skipConfirm = needToBeDeleted || (sendToTrash && !Settings.confirmTrashMove);
+
+                                    if (skipConfirm)
                                     {
                                         confirm();
-                                        continue;
+                                        if (needToBeDeleted)
+                                            continue;
                                     }
                                     else
-                                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("ConfirmDelete".Translate(localFile.Name), confirm, true, null, WindowLayer.SubSuper));
+                                    {
+                                        string confirmKey = sendToTrash ? "ARS_ConfirmTrashSave" : "ConfirmDelete";
+                                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirmKey.Translate(fileNameWithoutExtension), confirm, true, null, WindowLayer.SubSuper));
+                                    }
                                 }
                                 if (!Settings.enableLiteMode)
-                                    TooltipHandler.TipRegion(rect2, "DeleteThisSavegame".Translate());
+                                {
+                                    string rowDelTipKey = (Settings.enableTrash && !isInTrash) ? "ARS_ToolTipTrashSingleSave" : "DeleteThisSavegame";
+                                    TooltipHandler.TipRegion(rect2, rowDelTipKey.Translate());
+                                }
 
                                 Rect rect20 = new Rect(rect.width - 108f, (rect.height - 36f) / 2f, 36f, 36f);
-                                if (concernedByMassMove || (!Settings.enableLiteMode && Widgets.ButtonImage(rect20, Tex.texMove, Color.white, GenUI.SubtleMouseoverColor)))
+                                if (!isInTrash && (concernedByMassMove || (!Settings.enableLiteMode && Widgets.ButtonImage(rect20, Tex.texMove, Color.white, GenUI.SubtleMouseoverColor))))
                                 {
                                     Action<string> confirm = delegate (string cfolder)
                                     {
@@ -841,7 +1115,7 @@ namespace aRandomKiwi.ARS
                                     else
                                         Utils.showFolderList(confirm, Settings.curFolder);
                                 }
-                                if (!Settings.enableLiteMode)
+                                if (!isInTrash && !Settings.enableLiteMode)
                                     TooltipHandler.TipRegion(rect20, "ARS_ToolTipMoveSave".Translate());
 
                                 Rect rect21 = Settings.enableLiteMode
@@ -854,126 +1128,158 @@ namespace aRandomKiwi.ARS
 
                                     if (Settings.enableLiteMode)
                                     {
-                                        listFO.Add(new FloatMenuOption(Utils.OPTNSTART + ___interactButLabel, delegate
+                                        if (isInTrash)
                                         {
-                                            Utils.saveToLoad = prefixedFileName;
-                                            Traverse.Create(__instance).Method("DoFileInteraction", rawName).GetValue();
-                                        }));
-
-                                        listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_ToolTipMoveSave".Translate(), delegate
-                                        {
-                                            Utils.showFolderList(delegate (string cfolder)
+                                            listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_RestoreSaveBtn".Translate(), delegate
                                             {
-                                                Utils.selectedSavesToMove.Add(prefixedFileName);
-                                                Utils.selectedSavesToMoveFolder = cfolder;
-                                            }, Settings.curFolder);
-                                        }));
+                                                Utils.restoreFromTrash(prefixedFileName);
+                                                Messages.Message("ARS_SingleRestoreSuccess".Translate(fileNameWithoutExtension), MessageTypeDefOf.TaskCompletion, false);
+                                                if (Utils.selectedSave == prefixedFileName)
+                                                    Utils.selectedSave = "";
+                                                InvalidateDialogCaches();
+                                                Traverse.Create(__instance).Method("ReloadFiles").GetValue();
+                                            }));
+                                        }
+                                        else
+                                        {
+                                            listFO.Add(new FloatMenuOption(Utils.OPTNSTART + ___interactButLabel, delegate
+                                            {
+                                                Utils.saveToLoad = prefixedFileName;
+                                                Traverse.Create(__instance).Method("DoFileInteraction", rawName).GetValue();
+                                            }));
+                                        }
+
+                                        if (!isInTrash)
+                                        {
+                                            listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_ToolTipMoveSave".Translate(), delegate
+                                            {
+                                                Utils.showFolderList(delegate (string cfolder)
+                                                {
+                                                    Utils.selectedSavesToMove.Add(prefixedFileName);
+                                                    Utils.selectedSavesToMoveFolder = cfolder;
+                                                }, Settings.curFolder);
+                                            }));
+                                        }
 
                                         listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "DeleteThisSavegame".Translate(), delegate
                                         {
                                             FileInfo localFile = current.FileInfo;
-                                            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("ConfirmDelete".Translate(localFile.Name), delegate
+                                            bool sendToTrash = (Settings.enableTrash && !isInTrash);
+
+                                            if (sendToTrash && !Settings.confirmTrashMove)
                                             {
                                                 Utils.selectedSavesToDelete.Add(prefixedFileName);
-                                            }, true, null, WindowLayer.SubSuper));
+                                            }
+                                            else
+                                            {
+                                                string confirmKey = sendToTrash ? "ARS_ConfirmTrashSave" : "ConfirmDelete";
+                                                string targetName = sendToTrash ? fileNameWithoutExtension : localFile.Name;
+                                                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirmKey.Translate(targetName), delegate
+                                                {
+                                                    Utils.selectedSavesToDelete.Add(prefixedFileName);
+                                                }, true, null, WindowLayer.SubSuper));
+                                            }
                                         }));
                                     }
 
-                                    listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_OP_RENAME".Translate(), delegate
+                                    if (!isInTrash)
                                     {
-                                        Find.WindowStack.Add(new Dialog_Input(delegate (string value)
+                                        listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_OP_RENAME".Translate(), delegate
                                         {
-                                            string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                                            string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
-                                            string path = Path.Combine(savesDir, prefix + value + ".rws");
-
-                                            File.Move(current.FileInfo.FullName, path);
-
-                                            string pathPreviewBase = Utils.getBasePathRSPreviews();
-                                            string pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
-                                            if (!File.Exists(pathPreview))
-                                                pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
-
-                                            if (File.Exists(pathPreview))
+                                            Find.WindowStack.Add(new Dialog_Input(delegate (string value)
                                             {
-                                                string newPathPreview = Path.Combine(pathPreviewBase, prefix + value + ".dat");
-                                                File.Move(pathPreview, newPathPreview);
-                                                Utils.updateCachedPreviewPath(pathPreview, newPathPreview);
-                                            }
+                                                string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+                                                string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
+                                                string path = Path.Combine(savesDir, prefix + value + ".rws");
 
-                                            string pathMetaBase = Utils.getBasePathRSMeta();
-                                            string pathMeta = Path.Combine(pathMetaBase, prefixedFileName + ".dat");
-                                            if (File.Exists(pathMeta))
+                                                File.Move(current.FileInfo.FullName, path);
+
+                                                string pathPreviewBase = Utils.getBasePathRSPreviews();
+                                                string pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
+                                                if (!File.Exists(pathPreview))
+                                                    pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
+
+                                                if (File.Exists(pathPreview))
+                                                {
+                                                    string newPathPreview = Path.Combine(pathPreviewBase, prefix + value + ".dat");
+                                                    File.Move(pathPreview, newPathPreview);
+                                                    Utils.updateCachedPreviewPath(pathPreview, newPathPreview);
+                                                }
+
+                                                string pathMetaBase = Utils.getBasePathRSMeta();
+                                                string pathMeta = Path.Combine(pathMetaBase, prefixedFileName + ".dat");
+                                                if (File.Exists(pathMeta))
+                                                {
+                                                    string newPathMeta = Path.Combine(pathMetaBase, prefix + value + ".dat");
+                                                    File.Move(pathMeta, newPathMeta);
+                                                    Utils.updateCachedMetaPath(pathMeta, newPathMeta);
+                                                }
+
+                                                Utils.selectedSaves.Remove(prefixedFileName);
+                                                if (Utils.selectedSave == prefixedFileName)
+                                                    Utils.selectedSave = "";
+                                                InvalidateDialogCaches();
+
+                                                Utils.changeFolder(Settings.curFolder, __instance);
+                                            }, delegate (string value)
                                             {
-                                                string newPathMeta = Path.Combine(pathMetaBase, prefix + value + ".dat");
-                                                File.Move(pathMeta, newPathMeta);
-                                                Utils.updateCachedMetaPath(pathMeta, newPathMeta);
-                                            }
+                                                string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+                                                string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
+                                                string path = Path.Combine(savesDir, prefix + value + ".rws");
+                                                if (File.Exists(path))
+                                                {
+                                                    Messages.Message("ARS_SaveAlreadyExist".Translate(), MessageTypeDefOf.RejectInput, false);
+                                                    return false;
+                                                }
+                                                return true;
+                                            }, Utils.getFilenameWithoutVF(rawName)));
+                                        }));
 
-                                            Utils.selectedSaves.Remove(prefixedFileName);
-                                            if (Utils.selectedSave == prefixedFileName)
-                                                Utils.selectedSave = "";
-                                            InvalidateDialogCaches();
-
-                                            Utils.changeFolder(Settings.curFolder, __instance);
-                                        }, delegate (string value)
+                                        listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_OP_DUPLICATE".Translate(), delegate
                                         {
-                                            string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                                            string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
-                                            string path = Path.Combine(savesDir, prefix + value + ".rws");
-                                            if (File.Exists(path))
+                                            Find.WindowStack.Add(new Dialog_Input(delegate (string value)
                                             {
-                                                Messages.Message("ARS_SaveAlreadyExist".Translate(), MessageTypeDefOf.RejectInput, false);
-                                                return false;
-                                            }
-                                            return true;
-                                        }, Utils.getFilenameWithoutVF(rawName)));
-                                    }));
+                                                string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+                                                string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
+                                                string path = Path.Combine(savesDir, prefix + value + ".rws");
 
-                                    listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_OP_DUPLICATE".Translate(), delegate
-                                    {
-                                        Find.WindowStack.Add(new Dialog_Input(delegate (string value)
-                                        {
-                                            string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                                            string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
-                                            string path = Path.Combine(savesDir, prefix + value + ".rws");
+                                                File.Copy(current.FileInfo.FullName, path);
 
-                                            File.Copy(current.FileInfo.FullName, path);
+                                                string pathPreviewBase = Utils.getBasePathRSPreviews();
+                                                string pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
+                                                if (!File.Exists(pathPreview))
+                                                    pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
 
-                                            string pathPreviewBase = Utils.getBasePathRSPreviews();
-                                            string pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
-                                            if (!File.Exists(pathPreview))
-                                                pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
+                                                if (File.Exists(pathPreview))
+                                                {
+                                                    string newPathPreview = Path.Combine(pathPreviewBase, prefix + value + ".dat");
+                                                    File.Copy(pathPreview, newPathPreview);
+                                                }
 
-                                            if (File.Exists(pathPreview))
+                                                string pathMetaBase = Utils.getBasePathRSMeta();
+                                                string pathMeta = Path.Combine(pathMetaBase, prefixedFileName + ".dat");
+                                                if (File.Exists(pathMeta))
+                                                {
+                                                    string newPathMeta = Path.Combine(pathMetaBase, prefix + value + ".dat");
+                                                    File.Copy(pathMeta, newPathMeta);
+                                                }
+
+                                                InvalidateDialogCaches();
+                                                Utils.changeFolder(Settings.curFolder, __instance);
+                                            }, delegate (string value)
                                             {
-                                                string newPathPreview = Path.Combine(pathPreviewBase, prefix + value + ".dat");
-                                                File.Copy(pathPreview, newPathPreview);
-                                            }
-
-                                            string pathMetaBase = Utils.getBasePathRSMeta();
-                                            string pathMeta = Path.Combine(pathMetaBase, prefixedFileName + ".dat");
-                                            if (File.Exists(pathMeta))
-                                            {
-                                                string newPathMeta = Path.Combine(pathMetaBase, prefix + value + ".dat");
-                                                File.Copy(pathMeta, newPathMeta);
-                                            }
-
-                                            InvalidateDialogCaches();
-                                            Utils.changeFolder(Settings.curFolder, __instance);
-                                        }, delegate (string value)
-                                        {
-                                            string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                                            string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
-                                            string path = Path.Combine(savesDir, prefix + value + ".rws");
-                                            if (File.Exists(path))
-                                            {
-                                                Messages.Message("ARS_SaveAlreadyExist".Translate(), MessageTypeDefOf.RejectInput, false);
-                                                return false;
-                                            }
-                                            return true;
-                                        }, Utils.getFilenameWithoutVF(rawName)));
-                                    }));
+                                                string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+                                                string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
+                                                string path = Path.Combine(savesDir, prefix + value + ".rws");
+                                                if (File.Exists(path))
+                                                {
+                                                    Messages.Message("ARS_SaveAlreadyExist".Translate(), MessageTypeDefOf.RejectInput, false);
+                                                    return false;
+                                                }
+                                                return true;
+                                            }, Utils.getFilenameWithoutVF(rawName)));
+                                        }));
+                                    }
 
                                     // Récupération de la note existante (s'il y en a une) pour pré-remplir la boîte de dialogue
                                     string currentNote = "";
@@ -997,10 +1303,26 @@ namespace aRandomKiwi.ARS
 
                                 Text.Font = GameFont.Small;
                                 Rect rect3 = new Rect(rect21.x - 100f, (rect.height - 36f) / 2f, 100f, 36f);
-                                if (!Settings.enableLiteMode && Widgets.ButtonText(rect3, ___interactButLabel, true, false, true))
+                                if (!Settings.enableLiteMode)
                                 {
-                                    Utils.saveToLoad = prefixedFileName;
-                                    Traverse.Create(__instance).Method("DoFileInteraction", rawName).GetValue();
+                                    string actionLabel = isInTrash ? "ARS_RestoreSaveBtn".Translate().ToString() : ___interactButLabel;
+                                    if (Widgets.ButtonText(rect3, actionLabel, true, false, true))
+                                    {
+                                        if (isInTrash)
+                                        {
+                                            Utils.restoreFromTrash(prefixedFileName);
+                                            Messages.Message("ARS_SingleRestoreSuccess".Translate(fileNameWithoutExtension), MessageTypeDefOf.TaskCompletion, false);
+                                            if (Utils.selectedSave == prefixedFileName)
+                                                Utils.selectedSave = "";
+                                            InvalidateDialogCaches();
+                                            Traverse.Create(__instance).Method("ReloadFiles").GetValue();
+                                        }
+                                        else
+                                        {
+                                            Utils.saveToLoad = prefixedFileName;
+                                            Traverse.Create(__instance).Method("DoFileInteraction", rawName).GetValue();
+                                        }
+                                    }
                                 }
 
                                 Rect rect4 = Settings.enableLiteMode

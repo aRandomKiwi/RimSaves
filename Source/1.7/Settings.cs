@@ -31,6 +31,10 @@ namespace aRandomKiwi.ARS
         public static int maxBadEvent = 0;
         public static int maxGoodEvent = 0;
 
+        public static bool enableTrash = true;
+        public static int trashRetentionDays = 7;
+        public static bool confirmTrashMove = true;
+
         public static int previewWidth = 1280;
         public static int previewHeight = 720;
 
@@ -53,6 +57,7 @@ namespace aRandomKiwi.ARS
 
 
         public static bool SectionGeneralExpanded = false;
+        public static bool SectionTrashExpanded = false;
         public static bool SectionSavePreviewsExpanded = false;
         public static bool SectionQuicksavesExpanded = false;
         public static bool SectionIncidentsExpanded = false;
@@ -106,6 +111,28 @@ namespace aRandomKiwi.ARS
                 list.CheckboxLabeled("ARS_ShowEmptyNoteBox".Translate(), ref showEmptyNoteBox, "ARS_ShowEmptyNoteBoxTooltip".Translate());
 
                 list.CheckboxLabeled("ARS_SearchInNotes".Translate(), ref searchInNotes, "ARS_SearchInNotesTooltip".Translate());
+            }
+
+            if (SectionTrashExpanded)
+                GUI.color = Color.gray;
+            else
+                GUI.color = Color.green;
+
+            if (list.ButtonText("ARS_SettingsTrashSection".Translate()))
+            {
+                SectionTrashExpanded = !SectionTrashExpanded;
+            }
+            GUI.color = Color.white;
+
+            if (SectionTrashExpanded)
+            {
+                list.CheckboxLabeled("ARS_EnableTrash".Translate(), ref enableTrash);
+                if (enableTrash)
+                {
+                    list.Label("ARS_TrashRetentionDays".Translate(trashRetentionDays));
+                    trashRetentionDays = Mathf.RoundToInt(list.Slider(trashRetentionDays, 1f, 45f));
+                    list.CheckboxLabeled("ARS_ConfirmTrashMove".Translate(), ref confirmTrashMove, "ARS_ConfirmTrashMoveTooltip".Translate());
+                }
             }
 
             if (SectionSavePreviewsExpanded)
@@ -268,6 +295,9 @@ namespace aRandomKiwi.ARS
             Scribe_Values.Look(ref previewJpgQuality, "previewJpgQuality", 80);
             Scribe_Values.Look(ref showEmptyNoteBox, "showEmptyNoteBox", true);
             Scribe_Values.Look(ref searchInNotes, "searchInNotes", true);
+            Scribe_Values.Look(ref enableTrash, "enableTrash", true);
+            Scribe_Values.Look(ref trashRetentionDays, "trashRetentionDays", 7);
+            Scribe_Values.Look(ref confirmTrashMove, "confirmTrashMove", true);
         } 
     }
 }
