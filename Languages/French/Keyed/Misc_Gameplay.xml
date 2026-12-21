@@ -76,4 +76,14 @@
 	
 	<ARS_PreviewResolution>Résolution des aperçus</ARS_PreviewResolution>
 	<ARS_PreviewJpgQuality>Qualité JPEG des aperçus : {0}%</ARS_PreviewJpgQuality>
+	
+	<ARS_EditNoteTitle>Editer la note de la sauvegarde</ARS_EditNoteTitle>
+	<ARS_EditNoteMenuOption>Editer la note</ARS_EditNoteMenuOption>
+	<ARS_CreateNoteMenuOption>Créer une note</ARS_CreateNoteMenuOption>
+	
+	<ARS_ShowEmptyNoteBox>Toujours afficher l'encadré de note</ARS_ShowEmptyNoteBox>
+	<ARS_ShowEmptyNoteBoxTooltip>Affiche un encadré cliquable sous l'aperçu même lorsqu'aucune note n'est encore enregistrée pour la sauvegarde sélectionnée.</ARS_ShowEmptyNoteBoxTooltip>
+	
+	<ARS_SearchInNotes>Inclure les notes dans la recherche</ARS_SearchInNotes>
+	<ARS_SearchInNotesTooltip>Permet à la barre de recherche de filtrer également les sauvegardes en fonction du texte contenu dans leurs notes personnalisées.</ARS_SearchInNotesTooltip>
 </LanguageData>

@@ -34,6 +34,7 @@ namespace aRandomKiwi.ARS
         public static int previewWidth = 1280;
         public static int previewHeight = 720;
 
+
         public static readonly (string label, int w, int h)[] PreviewPresets = new[]
         {
             ("480 x 270", 480, 270),
@@ -43,6 +44,10 @@ namespace aRandomKiwi.ARS
             ("1280 x 540", 1280, 540),
             ("1920 x 1080", 1920, 1080)
         };
+
+        public static bool showEmptyNoteBox = true;
+
+        public static bool searchInNotes = true;
 
         public static int previewJpgQuality = 80;
 
@@ -97,6 +102,10 @@ namespace aRandomKiwi.ARS
 
                 list.Label("ARS_SettingsMaxSaveCharLength".Translate(Settings.maxSaveCharLength));
                 maxSaveCharLength = (int)list.Slider(maxSaveCharLength, 40, 200);
+
+                list.CheckboxLabeled("ARS_ShowEmptyNoteBox".Translate(), ref showEmptyNoteBox, "ARS_ShowEmptyNoteBoxTooltip".Translate());
+
+                list.CheckboxLabeled("ARS_SearchInNotes".Translate(), ref searchInNotes, "ARS_SearchInNotesTooltip".Translate());
             }
 
             if (SectionSavePreviewsExpanded)
@@ -257,6 +266,8 @@ namespace aRandomKiwi.ARS
             Scribe_Values.Look<int>(ref previewWidth, "previewWidth", 1280);
             Scribe_Values.Look<int>(ref previewHeight, "previewHeight", 780);
             Scribe_Values.Look(ref previewJpgQuality, "previewJpgQuality", 80);
+            Scribe_Values.Look(ref showEmptyNoteBox, "showEmptyNoteBox", true);
+            Scribe_Values.Look(ref searchInNotes, "searchInNotes", true);
         } 
     }
 }

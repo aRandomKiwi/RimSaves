@@ -76,4 +76,16 @@
 	
 	<ARS_PreviewResolution>Resolution of previews</ARS_PreviewResolution>
 	<ARS_PreviewJpgQuality>Preview JPEG quality : {0}%</ARS_PreviewJpgQuality>
+	
+	<ARS_EditNoteTitle>Edit the save file note</ARS_EditNoteTitle>
+	<ARS_EditNoteMenuOption>Edit the note</ARS_EditNoteMenuOption>
+	<ARS_CreateNoteMenuOption>Create a note</ARS_CreateNoteMenuOption>
+	
+	<ARS_ShowEmptyNoteBoxTooltip>Show empty note box</ARS_ShowEmptyNoteBoxTooltip>
+	
+	<ARS_ShowEmptyNoteBox>Always show note box</ARS_ShowEmptyNoteBox>
+	<ARS_ShowEmptyNoteBoxTooltip>Displays a clickable note box below the preview even when no note is saved yet for the selected savegame.</ARS_ShowEmptyNoteBoxTooltip>
+	
+	<ARS_SearchInNotes>Include notes in search</ARS_SearchInNotes>
+	<ARS_SearchInNotesTooltip>Allows the search bar to also filter savegames based on the text inside their custom notes.</ARS_SearchInNotesTooltip>
 </LanguageData>

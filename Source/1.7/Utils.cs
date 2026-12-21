@@ -324,6 +324,12 @@ namespace aRandomKiwi.ARS
                     meta["lastIncident"] = sbIncidents.ToString();
                 }
 
+                var previousMeta = getSaveMeta(saveName);
+                if (previousMeta != null && previousMeta.TryGetValue("note", out string existingNote) && !string.IsNullOrEmpty(existingNote))
+                {
+                    meta["note"] = existingNote;
+                }
+
                 string fp = Path.Combine(getBasePathRSMeta(), saveName) + ".dat";
                 cachedMeta[saveName] = meta;
                 serialize(meta, fp);

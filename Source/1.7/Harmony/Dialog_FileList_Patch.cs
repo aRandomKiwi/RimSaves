@@ -25,6 +25,8 @@ namespace aRandomKiwi.ARS
 
         private static readonly Regex UniqueSuffixRegex = new Regex(@"\.[0-9]{5,}$", RegexOptions.Compiled);
 
+        private static Vector2 noteScrollPosition = Vector2.zero;
+
         // Caches
         private static string cachedSelectedSave = null;
         private static string cachedSelectedSaveSizeStr = "";
@@ -43,6 +45,25 @@ namespace aRandomKiwi.ARS
             cachedSelectedPreview = null;
             cachedFolderForCount = null;
             lastFolderCountCheckTime = -10f;
+            noteScrollPosition = Vector2.zero;
+        }
+
+        private static bool MatchesFilter(string displayName, string prefixedFileName, string filterLower)
+        {
+            if (displayName.IndexOf(filterLower, StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            if (Settings.searchInNotes)
+            {
+                var meta = Utils.getSaveMeta(prefixedFileName);
+                if (meta != null && meta.TryGetValue("note", out string note) && !string.IsNullOrEmpty(note))
+                {
+                    if (note.IndexOf(filterLower, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                }
+            }
+
+            return false;
         }
 
         private static string GetMetaTranslationKey(string fieldKey)
@@ -101,7 +122,6 @@ namespace aRandomKiwi.ARS
                         || __instance is Dialog_SaveFileList_Save))
                         return true;
 
-                    // Tri effectué uniquement lorsque demandé
                     if (Utils.DialogNeedOrdering)
                     {
                         if (Settings.currentSavesOrderMode == 1)
@@ -137,15 +157,12 @@ namespace aRandomKiwi.ARS
                         if (vfIdx >= 0)
                             displayName = displayName.Substring(vfIdx + 3);
 
-                        if (!hasFilter || displayName.IndexOf(filterLower, StringComparison.OrdinalIgnoreCase) >= 0)
+                        string prefixed = Utils.addPrefix(rawName, false);
+                        if (!hasFilter || MatchesFilter(displayName, prefixed, filterLower))
                             nbRow++;
 
-                        if (hasSelection)
-                        {
-                            string prefixed = Utils.addPrefix(rawName, false);
-                            if (Utils.selectedSaves.Contains(prefixed))
-                                selectedSavesSize += current.FileInfo.Length;
-                        }
+                        if (hasSelection && Utils.selectedSaves.Contains(prefixed))
+                            selectedSavesSize += current.FileInfo.Length;
                     }
 
                     bool isSaveDialog = (__instance is Dialog_SaveFileList_Save);
@@ -245,17 +262,105 @@ namespace aRandomKiwi.ARS
                         DoTypeInField(inRect.AtZero(), ref ___typingName, ref __instance);
                     }
 
-                    // Selected map meta data
-                    Rect metaSaveRect = new Rect(0f, 230f, 335f, 400f - ___bottomAreaHeight);
-                    Rect metaSaveRectData = new Rect(5f, 235f, 330f, 395f - ___bottomAreaHeight);
+                    Dictionary<string, string> meta = Utils.getSaveMeta(Utils.selectedSave);
+
+                    // Cadre pour la note personnalisée (entre la preview à y=220 et les métadonnées)
+                    float metaStartY = 230f;
+                    if (!string.IsNullOrEmpty(Utils.selectedSave))
+                    {
+                        string note = null;
+                        bool hasNote = meta != null && meta.TryGetValue("note", out note) && !string.IsNullOrEmpty(note);
+
+                        if (hasNote || Settings.showEmptyNoteBox)
+                        {
+                            string displayText = hasNote ? note : "ARS_CreateNoteMenuOption".Translate().ToString();
+                            float padding = 6f;
+                            float maxBoxHeight = 120f; 
+
+                            float innerWidthNoScroll = 335f - (padding * 2f);
+                            float textHeight = Text.CalcHeight(displayText, innerWidthNoScroll);
+                            float totalContentHeight = textHeight + (padding * 2f);
+
+                            bool needsScroll = totalContentHeight > maxBoxHeight;
+                            float boxHeight = needsScroll ? maxBoxHeight : totalContentHeight;
+
+                            Rect noteBoxRect = new Rect(0f, metaStartY, 335f, boxHeight);
+
+                            if (hasNote)
+                            {
+                                Widgets.DrawBoxSolidWithOutline(
+                                    noteBoxRect,
+                                    new Color(0.24f, 0.20f, 0.11f, 0.85f),
+                                    new Color(0.55f, 0.46f, 0.25f, 0.90f)
+                                );
+                            }
+                            else
+                            {
+                                Widgets.DrawBoxSolidWithOutline(
+                                    noteBoxRect,
+                                    new Color(0.14f, 0.14f, 0.14f, 0.65f),
+                                    new Color(0.32f, 0.32f, 0.32f, 0.75f)
+                                );
+                            }
+
+                            Widgets.DrawHighlightIfMouseover(noteBoxRect);
+
+                            GUI.color = hasNote ? new Color(1f, 0.94f, 0.72f) : new Color(0.65f, 0.65f, 0.65f);
+
+                            if (needsScroll)
+                            {
+                                // recalcull de la hauteur exacte en tenant compte de la largeur de l'ascenseur (~16px)
+                                float scrollContentWidth = 335f - (padding * 2f) - 16f;
+                                float scrollTextHeight = Text.CalcHeight(displayText, scrollContentWidth);
+
+                                Rect scrollOutRect = noteBoxRect.ContractedBy(padding);
+                                Rect scrollViewRect = new Rect(0f, 0f, scrollContentWidth, scrollTextHeight);
+
+                                Widgets.BeginScrollView(scrollOutRect, ref noteScrollPosition, scrollViewRect, true);
+                                try
+                                {
+                                    Rect labelRect = new Rect(0f, 0f, scrollContentWidth, scrollTextHeight);
+                                    Widgets.Label(labelRect, displayText);
+
+                                    if (Widgets.ButtonInvisible(labelRect))
+                                    {
+                                        Find.WindowStack.Add(new Dialog_EditSaveNote(Utils.selectedSave, hasNote ? note : ""));
+                                    }
+                                }
+                                finally
+                                {
+                                    Widgets.EndScrollView();
+                                }
+                            }
+                            else
+                            {
+                                Rect labelRect = noteBoxRect.ContractedBy(padding);
+                                Widgets.Label(labelRect, displayText);
+
+                                if (Widgets.ButtonInvisible(noteBoxRect))
+                                {
+                                    Find.WindowStack.Add(new Dialog_EditSaveNote(Utils.selectedSave, hasNote ? note : ""));
+                                }
+                            }
+
+                            GUI.color = Color.white;
+
+                            string tipKey = hasNote ? "ARS_EditNoteMenuOption" : "ARS_CreateNoteMenuOption";
+                            TooltipHandler.TipRegion(noteBoxRect, tipKey.Translate());
+
+                            metaStartY = noteBoxRect.yMax + 6f;
+                        }
+                    }
+
+                    // Selected map meta data (ajusté automatiquement sous le cadre de note)
+                    float metaHeight = (630f - ___bottomAreaHeight) - metaStartY;
                     if (isSaveDialog)
                     {
-                        metaSaveRect.height -= 50f;
-                        metaSaveRectData.height -= 50f;
+                        metaHeight -= 50f;
                     }
+                    Rect metaSaveRect = new Rect(0f, metaStartY, 335f, metaHeight);
+                    Rect metaSaveRectData = new Rect(5f, metaStartY + 5f, 330f, metaHeight - 5f);
                     Widgets.DrawLightHighlight(metaSaveRect);
-
-                    Dictionary<string, string> meta = Utils.getSaveMeta(Utils.selectedSave);
 
                     Rect metaOutRect = new Rect(metaSaveRect);
                     metaOutRect.height += 350f;
@@ -501,9 +606,9 @@ namespace aRandomKiwi.ARS
                             foreach (SaveFileInfo current in ___files)
                             {
                                 string fn = Path.GetFileNameWithoutExtension(current.FileInfo.Name);
-                                if (hasFilter && fn.IndexOf(filterLower, StringComparison.OrdinalIgnoreCase) < 0)
-                                    continue;
                                 string prefixedFileName = Utils.addPrefix(fn, false);
+                                if (hasFilter && !MatchesFilter(Utils.getFilenameWithoutVF(fn), prefixedFileName, filterLower))
+                                    continue;
                                 Utils.selectedSaves.Remove(prefixedFileName);
                             }
                             SoundDefOf.Checkbox_TurnedOff.PlayOneShotOnCamera();
@@ -513,9 +618,9 @@ namespace aRandomKiwi.ARS
                             foreach (SaveFileInfo current in ___files)
                             {
                                 string fn = Path.GetFileNameWithoutExtension(current.FileInfo.Name);
-                                if (hasFilter && fn.IndexOf(filterLower, StringComparison.OrdinalIgnoreCase) < 0)
-                                    continue;
                                 string prefixedFileName = Utils.addPrefix(fn, false);
+                                if (hasFilter && !MatchesFilter(Utils.getFilenameWithoutVF(fn), prefixedFileName, filterLower))
+                                    continue;
                                 if (!Utils.selectedSaves.Contains(prefixedFileName))
                                     Utils.selectedSaves.Add(prefixedFileName);
                             }
@@ -548,7 +653,7 @@ namespace aRandomKiwi.ARS
                             if (vfIdx >= 0)
                                 fileNameWithoutExtension = fileNameWithoutExtension.Substring(vfIdx + 3);
 
-                            if (hasFilter && fileNameWithoutExtension.IndexOf(filterLower, StringComparison.OrdinalIgnoreCase) < 0)
+                            if (hasFilter && !MatchesFilter(fileNameWithoutExtension, prefixedFileName, filterLower))
                                 continue;
 
                             if (num2 == 0 && Utils.selectedSave == "")
@@ -870,6 +975,23 @@ namespace aRandomKiwi.ARS
                                         }, Utils.getFilenameWithoutVF(rawName)));
                                     }));
 
+                                    // Récupération de la note existante (s'il y en a une) pour pré-remplir la boîte de dialogue
+                                    string currentNote = "";
+                                    string noteLib = "ARS_EditNoteMenuOption";
+                                    var existingMeta = Utils.getSaveMeta(prefixedFileName);
+                                    if (existingMeta != null && existingMeta.TryGetValue("note", out string savedNote) && !string.IsNullOrEmpty(savedNote))
+                                    {
+                                        currentNote = savedNote;
+                                    }
+                                    else
+                                        noteLib = "ARS_CreateNoteMenuOption";
+
+                                    listFO.Add(new FloatMenuOption(Utils.OPTNSTART + noteLib.Translate(), () =>
+                                    {
+                                        Find.WindowStack.Add(new Dialog_EditSaveNote(prefixedFileName, currentNote));
+                                    }));
+
+
                                     Find.WindowStack.Add(new FloatMenu(listFO));
                                 }
 
@@ -888,20 +1010,58 @@ namespace aRandomKiwi.ARS
                                 Dialog_FileList.DrawDateAndVersion(current, rect4);
                                 GUI.color = Color.white;
                                 Text.Anchor = TextAnchor.UpperLeft;
+
+                                string rowNote = null;
+                                var rowMeta = Utils.getSaveMeta(prefixedFileName);
+                                if (rowMeta != null && rowMeta.TryGetValue("note", out string n) && !string.IsNullOrEmpty(n))
+                                {
+                                    rowNote = n;
+                                }
+
+                                float noteBadgeOffset = 0f;
+                                if (rowNote != null)
+                                {
+                                    noteBadgeOffset = 26f;
+                                    Rect noteIconRect = new Rect(rect4.x - 26f, (rect.height - 20f) / 2f, 20f, 20f);
+
+                                    Widgets.DrawBoxSolidWithOutline(
+                                        noteIconRect,
+                                        new Color(0.35f, 0.28f, 0.12f, 0.90f),
+                                        new Color(0.85f, 0.72f, 0.35f, 1f)
+                                    );
+
+                                    Text.Anchor = TextAnchor.MiddleCenter;
+                                    Text.Font = GameFont.Tiny;
+                                    GUI.color = new Color(1f, 0.94f, 0.72f);
+                                    Widgets.Label(noteIconRect, "N");
+                                    GUI.color = Color.white;
+
+                                    // Affiche directement le contenu de la note au survol de la souris !
+                                    TooltipHandler.TipRegion(noteIconRect, rowNote);
+
+                                    if (Widgets.ButtonInvisible(noteIconRect))
+                                    {
+                                        Find.WindowStack.Add(new Dialog_EditSaveNote(prefixedFileName, rowNote));
+                                    }
+                                }
+
                                 GUI.color = (FileNameColorDelegate != null) ? FileNameColorDelegate(__instance, current) : Color.white;
 
                                 Rect rect5;
                                 string tfFN;
                                 if (Settings.enableLiteMode)
                                 {
-                                    rect5 = new Rect(308f, 0f, rect4.x - 308f, rect.height);
-                                    tfFN = fileNameWithoutExtension.Truncate(rect4.x - 308f - 80f, null);
+                                    float maxW = rect4.x - 308f - noteBadgeOffset;
+                                    rect5 = new Rect(308f, 0f, maxW, rect.height);
+                                    tfFN = fileNameWithoutExtension.Truncate(maxW - 80f, null);
                                 }
                                 else
                                 {
-                                    tfFN = fileNameWithoutExtension.Truncate(240f, null);
-                                    rect5 = new Rect(308f, 0f, rect4.x - 320f, rect.height);
+                                    float maxW = rect4.x - 320f - noteBadgeOffset;
+                                    tfFN = fileNameWithoutExtension.Truncate(240f - noteBadgeOffset, null);
+                                    rect5 = new Rect(308f, 0f, maxW, rect.height);
                                 }
+
                                 Text.Anchor = TextAnchor.MiddleLeft;
                                 Text.Font = GameFont.Small;
 
