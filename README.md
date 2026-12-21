@@ -32,6 +32,8 @@ No more mess with your multiple colonies saves, autosaves overwrites,... now sim
 * Quickly access to your saves folder
 * Create, Rename, Delete folders (no subfolders to stay simple)
 * Put saves into folder
+* Built-in Trash Bin, protect your saves from accidental deletion.
+* Custom Save Notes, attach multiline reminders or goals to any savegame.
 * Select multiple saves to delete/move
 * Autosaves created to the current selected folder, so no more autosave overwrite between colonies in different folders
 * Duplicate, Rename saves
