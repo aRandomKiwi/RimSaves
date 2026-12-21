@@ -414,6 +414,11 @@ namespace aRandomKiwi.ARS
             List<FloatMenuOption> list = new List<FloatMenuOption>();
             Settings.folders.Sort();
 
+            if (Settings.folders.Remove("Default"))
+            {
+                Settings.folders.Insert(0, "Default");
+            }
+
             Dictionary<string, int> countsByFolder = showNbSave ? getAllFolderSaveCounts() : null;
 
             foreach (string cfolder in Settings.folders)
@@ -429,10 +434,21 @@ namespace aRandomKiwi.ARS
                 }
 
                 string folderCapture = cfolder;
-                list.Add(new FloatMenuOption(OPTNSTART + folderCapture + nbs, delegate
-                {
-                    cb(folderCapture);
-                }));
+                bool isDefault = folderCapture.Equals("Default", StringComparison.OrdinalIgnoreCase);
+
+                // Couleur verte douce pour "Default", blanc standard pour les autres dossiers
+                string label = isDefault
+                    ? $"<color=#8CE68C>{folderCapture}{nbs}</color>"
+                    : $"{folderCapture}{nbs}";
+
+                Color iconColor = isDefault ? new Color(0.55f, 0.90f, 0.55f) : Color.white;
+
+                list.Add(new FloatMenuOption(
+                    label,
+                    delegate { cb(folderCapture); },
+                    Tex.texFolder,
+                    iconColor
+                ));
             }
 
             if (includeTrash && Settings.enableTrash && folderToAvoid != TRASH_FOLDER)
@@ -443,10 +459,17 @@ namespace aRandomKiwi.ARS
                     int nbTrash = (countsByFolder != null && countsByFolder.TryGetValue(TRASH_FOLDER, out int ct)) ? ct : 0;
                     trashLabel += " " + "ARS_nbSaves".Translate(nbTrash);
                 }
-                list.Add(new FloatMenuOption(OPTNSTART + trashLabel, delegate
-                {
-                    cb(TRASH_FOLDER);
-                }));
+
+                // Couleur corail/rouge doux + icône Tex.texTrash pour la corbeille
+                string coloredTrashLabel = $"<color=#FF8C66>{trashLabel}</color>";
+                Color trashIconColor = new Color(1f, 0.55f, 0.40f);
+
+                list.Add(new FloatMenuOption(
+                    coloredTrashLabel,
+                    delegate { cb(TRASH_FOLDER); },
+                    Tex.texTrash,
+                    trashIconColor
+                ));
             }
 
             if (list.Count != 0)
