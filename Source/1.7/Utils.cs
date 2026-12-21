@@ -409,9 +409,9 @@ namespace aRandomKiwi.ARS
                 : vfPrefix + fileName;
         }
 
-        public static void showFolderList(Action<string> cb, string folderToAvoid, bool showNbSave = true, bool includeTrash = false)
+        public static void showFolderList(Action<string> cb, string folderToAvoid, bool showNbSave = true, bool includeTrash = false, Vector2? screenAnchorPos = null, float minWidth = 0f)
         {
-            List<FloatMenuOption> list = new List<FloatMenuOption>();
+            List<FolderMenuItem> items = new List<FolderMenuItem>();
             Settings.folders.Sort();
 
             if (Settings.folders.Remove("Default"))
@@ -436,14 +436,13 @@ namespace aRandomKiwi.ARS
                 string folderCapture = cfolder;
                 bool isDefault = folderCapture.Equals("Default", StringComparison.OrdinalIgnoreCase);
 
-                // Couleur verte douce pour "Default", blanc standard pour les autres dossiers
                 string label = isDefault
                     ? $"<color=#8CE68C>{folderCapture}{nbs}</color>"
                     : $"{folderCapture}{nbs}";
 
                 Color iconColor = isDefault ? new Color(0.55f, 0.90f, 0.55f) : Color.white;
 
-                list.Add(new FloatMenuOption(
+                items.Add(new FolderMenuItem(
                     label,
                     delegate { cb(folderCapture); },
                     Tex.texFolder,
@@ -460,11 +459,10 @@ namespace aRandomKiwi.ARS
                     trashLabel += " " + "ARS_nbSaves".Translate(nbTrash);
                 }
 
-                // Couleur corail/rouge doux + icône Tex.texTrash pour la corbeille
                 string coloredTrashLabel = $"<color=#FF8C66>{trashLabel}</color>";
                 Color trashIconColor = new Color(1f, 0.55f, 0.40f);
 
-                list.Add(new FloatMenuOption(
+                items.Add(new FolderMenuItem(
                     coloredTrashLabel,
                     delegate { cb(TRASH_FOLDER); },
                     Tex.texTrash,
@@ -472,9 +470,21 @@ namespace aRandomKiwi.ARS
                 ));
             }
 
-            if (list.Count != 0)
+            if (items.Count != 0)
             {
-                Find.WindowStack.Add(new FloatMenu(list));
+                if (screenAnchorPos.HasValue)
+                {
+                    Find.WindowStack.Add(new AnchoredFolderMenu(items, screenAnchorPos.Value, minWidth));
+                }
+                else
+                {
+                    List<FloatMenuOption> floatOptions = new List<FloatMenuOption>(items.Count);
+                    foreach (var it in items)
+                    {
+                        floatOptions.Add(new FloatMenuOption(it.label, it.action, it.icon, it.iconColor));
+                    }
+                    Find.WindowStack.Add(new FloatMenu(floatOptions));
+                }
             }
         }
 
@@ -1047,6 +1057,120 @@ namespace aRandomKiwi.ARS
                 return $"{(int)ts.TotalHours}{"LetterHour".Translate()}";
 
             return "< 1h";
+        }
+
+
+        public struct FolderMenuItem
+        {
+            public string label;
+            public Action action;
+            public Texture2D icon;
+            public Color iconColor;
+
+            public FolderMenuItem(string label, Action action, Texture2D icon, Color iconColor)
+            {
+                this.label = label;
+                this.action = action;
+                this.icon = icon;
+                this.iconColor = iconColor;
+            }
+        }
+
+        public class AnchoredFolderMenu : Window
+        {
+            private readonly List<FolderMenuItem> items;
+            private readonly Vector2 anchorPos;
+            private readonly float exactWidth;
+            private Vector2 scrollPos = Vector2.zero;
+
+            private const float RowHeight = 30f;
+            private const float MaxVisibleHeight = 360f;
+
+            public override Vector2 InitialSize
+            {
+                get
+                {
+                    float contentHeight = items.Count * RowHeight;
+                    float height = Mathf.Min(contentHeight, MaxVisibleHeight) + (Margin * 2f);
+                    return new Vector2(exactWidth, height);
+                }
+            }
+
+            protected override float Margin => 4f;
+
+            public AnchoredFolderMenu(List<FolderMenuItem> items, Vector2 screenPos, float exactWidth)
+            {
+                this.items = items;
+                this.anchorPos = screenPos;
+                this.exactWidth = exactWidth;
+
+                layer = WindowLayer.Super;
+                closeOnClickedOutside = true;
+                doWindowBackground = true;
+                drawShadow = true;
+                preventCameraMotion = false;
+                onlyOneOfTypeAllowed = true;
+            }
+
+            protected override void SetInitialSizeAndPosition()
+            {
+                base.SetInitialSizeAndPosition();
+                float x = Mathf.Min(anchorPos.x, UI.screenWidth - windowRect.width);
+                float y = Mathf.Min(anchorPos.y, UI.screenHeight - windowRect.height);
+                windowRect.x = Mathf.Max(0f, x);
+                windowRect.y = Mathf.Max(0f, y);
+            }
+
+            public override void DoWindowContents(Rect inRect)
+            {
+                float totalHeight = items.Count * RowHeight;
+                bool needsScroll = totalHeight > inRect.height;
+                float rowWidth = needsScroll ? (inRect.width - 16f) : inRect.width;
+
+                Rect viewRect = new Rect(0f, 0f, rowWidth, totalHeight);
+                Widgets.BeginScrollView(inRect, ref scrollPos, viewRect, needsScroll);
+                try
+                {
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        FolderMenuItem item = items[i];
+                        float curY = i * RowHeight;
+                        Rect rowRect = new Rect(0f, curY, rowWidth, RowHeight);
+
+                        if (i % 2 == 1)
+                            Widgets.DrawAltRect(rowRect);
+
+                        Widgets.DrawHighlightIfMouseover(rowRect);
+
+                        float textX = 6f;
+                        if (item.icon != null)
+                        {
+                            Rect iconRect = new Rect(6f, curY + (RowHeight - 20f) / 2f, 20f, 20f);
+                            GUI.color = item.iconColor;
+                            GUI.DrawTexture(iconRect, item.icon);
+                            GUI.color = Color.white;
+                            textX = 32f;
+                        }
+
+                        Text.Font = GameFont.Small;
+                        Text.Anchor = TextAnchor.MiddleLeft;
+                        Rect labelRect = new Rect(textX, curY, rowWidth - textX - 6f, RowHeight);
+                        Widgets.Label(labelRect, item.label);
+                        Text.Anchor = TextAnchor.UpperLeft;
+
+                        if (Widgets.ButtonInvisible(rowRect))
+                        {
+                            item.action?.Invoke();
+                            Close();
+                            break;
+                        }
+                    }
+                }
+                finally
+                {
+                    Widgets.EndScrollView();
+                }
+            }
         }
 
         public static List<string> negativeIncidents = null;

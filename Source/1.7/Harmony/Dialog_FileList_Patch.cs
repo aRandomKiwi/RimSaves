@@ -504,6 +504,8 @@ namespace aRandomKiwi.ARS
                     string folderDisplayLabel = isInTrash ? "ARS_TrashFolderName".Translate().ToString() : Settings.curFolder;
                     if (Widgets.ButtonText(folderSelRect, folderDisplayLabel))
                     {
+                        Vector2 dropdownScreenPos = UI.GUIToScreenPoint(new Vector2(folderSelRect.x, folderSelRect.yMax));
+
                         Utils.showFolderList(delegate (string cfolder)
                         {
                             if (Settings.curFolder != cfolder)
@@ -513,7 +515,7 @@ namespace aRandomKiwi.ARS
                                 InvalidateDialogCaches();
                             }
                             Utils.changeFolder(cfolder, __instance);
-                        }, "", true, true);
+                        }, "", true, true, dropdownScreenPos, folderSelRect.width);
                     }
 
                     GUI.color = Color.white;
@@ -1130,178 +1132,216 @@ namespace aRandomKiwi.ARS
                                     {
                                         if (isInTrash)
                                         {
-                                            listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_RestoreSaveBtn".Translate(), delegate
-                                            {
-                                                Utils.restoreFromTrash(prefixedFileName);
-                                                Messages.Message("ARS_SingleRestoreSuccess".Translate(fileNameWithoutExtension), MessageTypeDefOf.TaskCompletion, false);
-                                                if (Utils.selectedSave == prefixedFileName)
-                                                    Utils.selectedSave = "";
-                                                InvalidateDialogCaches();
-                                                Traverse.Create(__instance).Method("ReloadFiles").GetValue();
-                                            }));
+                                            listFO.Add(new FloatMenuOption(
+                                                $"<color=#8CE68C>{"ARS_RestoreSaveBtn".Translate()}</color>",
+                                                delegate
+                                                {
+                                                    Utils.restoreFromTrash(prefixedFileName);
+                                                    Messages.Message("ARS_SingleRestoreSuccess".Translate(fileNameWithoutExtension), MessageTypeDefOf.TaskCompletion, false);
+                                                    if (Utils.selectedSave == prefixedFileName)
+                                                        Utils.selectedSave = "";
+                                                    InvalidateDialogCaches();
+                                                    Traverse.Create(__instance).Method("ReloadFiles").GetValue();
+                                                },
+                                                Tex.texMore,
+                                                new Color(0.55f, 0.90f, 0.55f)
+                                            ));
                                         }
                                         else
-                                        {
-                                            listFO.Add(new FloatMenuOption(Utils.OPTNSTART + ___interactButLabel, delegate
                                             {
-                                                Utils.saveToLoad = prefixedFileName;
-                                                Traverse.Create(__instance).Method("DoFileInteraction", rawName).GetValue();
-                                            }));
+                                                listFO.Add(new FloatMenuOption(
+                                                    ___interactButLabel,
+                                                    delegate
+                                                    {
+                                                        Utils.saveToLoad = prefixedFileName;
+                                                        Traverse.Create(__instance).Method("DoFileInteraction", rawName).GetValue();
+                                                    },
+                                                    Tex.texMore,
+                                                    Color.white
+                                                ));
+                                            }
+
+                                            if (!isInTrash)
+                                            {
+                                                listFO.Add(new FloatMenuOption(
+                                                    "ARS_ToolTipMoveSave".Translate(),
+                                                    delegate
+                                                    {
+                                                        Utils.showFolderList(delegate (string cfolder)
+                                                        {
+                                                            Utils.selectedSavesToMove.Add(prefixedFileName);
+                                                            Utils.selectedSavesToMoveFolder = cfolder;
+                                                        }, Settings.curFolder);
+                                                    },
+                                                    Tex.texMore,
+                                                    Color.white
+                                                ));
+                                            }
+
+                                            // Option Supprimer / Mettre à la corbeille avec teinte rouge douce (#E06666)
+                                            bool sendToTrashLite = (Settings.enableTrash && !isInTrash);
+                                            string delLiteLabel = sendToTrashLite ? "ARS_ToolTipTrashSingleSave".Translate() : "DeleteThisSavegame".Translate();
+
+                                            listFO.Add(new FloatMenuOption(
+                                                $"<color=#E06666>{delLiteLabel}</color>",
+                                                delegate
+                                                {
+                                                    FileInfo localFile = current.FileInfo;
+
+                                                    if (sendToTrashLite && !Settings.confirmTrashMove)
+                                                    {
+                                                        Utils.selectedSavesToDelete.Add(prefixedFileName);
+                                                    }
+                                                    else
+                                                    {
+                                                        string confirmKey = sendToTrashLite ? "ARS_ConfirmTrashSave" : "ConfirmDelete";
+                                                        string targetName = sendToTrashLite ? fileNameWithoutExtension : localFile.Name;
+                                                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirmKey.Translate(targetName), delegate
+                                                        {
+                                                            Utils.selectedSavesToDelete.Add(prefixedFileName);
+                                                        }, true, null, WindowLayer.SubSuper));
+                                                    }
+                                                },
+                                                Tex.texMore,
+                                                new Color(0.88f, 0.40f, 0.40f)
+                                            ));
                                         }
 
                                         if (!isInTrash)
                                         {
-                                            listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_ToolTipMoveSave".Translate(), delegate
-                                            {
-                                                Utils.showFolderList(delegate (string cfolder)
+                                            listFO.Add(new FloatMenuOption(
+                                                "ARS_OP_RENAME".Translate(),
+                                                delegate
                                                 {
-                                                    Utils.selectedSavesToMove.Add(prefixedFileName);
-                                                    Utils.selectedSavesToMoveFolder = cfolder;
-                                                }, Settings.curFolder);
-                                            }));
+                                                    Find.WindowStack.Add(new Dialog_Input(delegate (string value)
+                                                    {
+                                                        string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+                                                        string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
+                                                        string path = Path.Combine(savesDir, prefix + value + ".rws");
+
+                                                        File.Move(current.FileInfo.FullName, path);
+
+                                                        string pathPreviewBase = Utils.getBasePathRSPreviews();
+                                                        string pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
+                                                        if (!File.Exists(pathPreview))
+                                                            pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
+
+                                                        if (File.Exists(pathPreview))
+                                                        {
+                                                            string newPathPreview = Path.Combine(pathPreviewBase, prefix + value + ".dat");
+                                                            File.Move(pathPreview, newPathPreview);
+                                                            Utils.updateCachedPreviewPath(pathPreview, newPathPreview);
+                                                        }
+
+                                                        string pathMetaBase = Utils.getBasePathRSMeta();
+                                                        string pathMeta = Path.Combine(pathMetaBase, prefixedFileName + ".dat");
+                                                        if (File.Exists(pathMeta))
+                                                        {
+                                                            string newPathMeta = Path.Combine(pathMetaBase, prefix + value + ".dat");
+                                                            File.Move(pathMeta, newPathMeta);
+                                                            Utils.updateCachedMetaPath(pathMeta, newPathMeta);
+                                                        }
+
+                                                        Utils.selectedSaves.Remove(prefixedFileName);
+                                                        if (Utils.selectedSave == prefixedFileName)
+                                                            Utils.selectedSave = "";
+                                                        InvalidateDialogCaches();
+
+                                                        Utils.changeFolder(Settings.curFolder, __instance);
+                                                    }, delegate (string value)
+                                                    {
+                                                        string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+                                                        string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
+                                                        string path = Path.Combine(savesDir, prefix + value + ".rws");
+                                                        if (File.Exists(path))
+                                                        {
+                                                            Messages.Message("ARS_SaveAlreadyExist".Translate(), MessageTypeDefOf.RejectInput, false);
+                                                            return false;
+                                                        }
+                                                        return true;
+                                                    }, Utils.getFilenameWithoutVF(rawName)));
+                                                },
+                                                Tex.texMore,
+                                                Color.white
+                                            ));
+
+                                            listFO.Add(new FloatMenuOption(
+                                                "ARS_OP_DUPLICATE".Translate(),
+                                                delegate
+                                                {
+                                                    Find.WindowStack.Add(new Dialog_Input(delegate (string value)
+                                                    {
+                                                        string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+                                                        string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
+                                                        string path = Path.Combine(savesDir, prefix + value + ".rws");
+
+                                                        File.Copy(current.FileInfo.FullName, path);
+
+                                                        string pathPreviewBase = Utils.getBasePathRSPreviews();
+                                                        string pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
+                                                        if (!File.Exists(pathPreview))
+                                                            pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
+
+                                                        if (File.Exists(pathPreview))
+                                                        {
+                                                            string newPathPreview = Path.Combine(pathPreviewBase, prefix + value + ".dat");
+                                                            File.Copy(pathPreview, newPathPreview);
+                                                        }
+
+                                                        string pathMetaBase = Utils.getBasePathRSMeta();
+                                                        string pathMeta = Path.Combine(pathMetaBase, prefixedFileName + ".dat");
+                                                        if (File.Exists(pathMeta))
+                                                        {
+                                                            string newPathMeta = Path.Combine(pathMetaBase, prefix + value + ".dat");
+                                                            File.Copy(pathMeta, newPathMeta);
+                                                        }
+
+                                                        InvalidateDialogCaches();
+                                                        Utils.changeFolder(Settings.curFolder, __instance);
+                                                    }, delegate (string value)
+                                                    {
+                                                        string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+                                                        string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
+                                                        string path = Path.Combine(savesDir, prefix + value + ".rws");
+                                                        if (File.Exists(path))
+                                                        {
+                                                            Messages.Message("ARS_SaveAlreadyExist".Translate(), MessageTypeDefOf.RejectInput, false);
+                                                            return false;
+                                                        }
+                                                        return true;
+                                                    }, Utils.getFilenameWithoutVF(rawName)));
+                                                },
+                                                Tex.texMore,
+                                                Color.white
+                                            ));
                                         }
 
-                                        listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "DeleteThisSavegame".Translate(), delegate
+                                        // Récupération de la note existante
+                                        string currentNote = "";
+                                        string noteLib = "ARS_EditNoteMenuOption";
+                                        var existingMeta = Utils.getSaveMeta(prefixedFileName);
+                                        if (existingMeta != null && existingMeta.TryGetValue("note", out string savedNote) && !string.IsNullOrEmpty(savedNote))
                                         {
-                                            FileInfo localFile = current.FileInfo;
-                                            bool sendToTrash = (Settings.enableTrash && !isInTrash);
+                                            currentNote = savedNote;
+                                        }
+                                        else
+                                            noteLib = "ARS_CreateNoteMenuOption";
 
-                                            if (sendToTrash && !Settings.confirmTrashMove)
+                                        listFO.Add(new FloatMenuOption(
+                                            noteLib.Translate(),
+                                            () =>
                                             {
-                                                Utils.selectedSavesToDelete.Add(prefixedFileName);
-                                            }
-                                            else
-                                            {
-                                                string confirmKey = sendToTrash ? "ARS_ConfirmTrashSave" : "ConfirmDelete";
-                                                string targetName = sendToTrash ? fileNameWithoutExtension : localFile.Name;
-                                                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(confirmKey.Translate(targetName), delegate
-                                                {
-                                                    Utils.selectedSavesToDelete.Add(prefixedFileName);
-                                                }, true, null, WindowLayer.SubSuper));
-                                            }
-                                        }));
+                                                Find.WindowStack.Add(new Dialog_EditSaveNote(prefixedFileName, currentNote));
+                                            },
+                                            Tex.texMore,
+                                            Color.white
+                                        ));
+
+                                        Find.WindowStack.Add(new FloatMenu(listFO));
                                     }
 
-                                    if (!isInTrash)
-                                    {
-                                        listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_OP_RENAME".Translate(), delegate
-                                        {
-                                            Find.WindowStack.Add(new Dialog_Input(delegate (string value)
-                                            {
-                                                string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                                                string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
-                                                string path = Path.Combine(savesDir, prefix + value + ".rws");
 
-                                                File.Move(current.FileInfo.FullName, path);
-
-                                                string pathPreviewBase = Utils.getBasePathRSPreviews();
-                                                string pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
-                                                if (!File.Exists(pathPreview))
-                                                    pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
-
-                                                if (File.Exists(pathPreview))
-                                                {
-                                                    string newPathPreview = Path.Combine(pathPreviewBase, prefix + value + ".dat");
-                                                    File.Move(pathPreview, newPathPreview);
-                                                    Utils.updateCachedPreviewPath(pathPreview, newPathPreview);
-                                                }
-
-                                                string pathMetaBase = Utils.getBasePathRSMeta();
-                                                string pathMeta = Path.Combine(pathMetaBase, prefixedFileName + ".dat");
-                                                if (File.Exists(pathMeta))
-                                                {
-                                                    string newPathMeta = Path.Combine(pathMetaBase, prefix + value + ".dat");
-                                                    File.Move(pathMeta, newPathMeta);
-                                                    Utils.updateCachedMetaPath(pathMeta, newPathMeta);
-                                                }
-
-                                                Utils.selectedSaves.Remove(prefixedFileName);
-                                                if (Utils.selectedSave == prefixedFileName)
-                                                    Utils.selectedSave = "";
-                                                InvalidateDialogCaches();
-
-                                                Utils.changeFolder(Settings.curFolder, __instance);
-                                            }, delegate (string value)
-                                            {
-                                                string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                                                string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
-                                                string path = Path.Combine(savesDir, prefix + value + ".rws");
-                                                if (File.Exists(path))
-                                                {
-                                                    Messages.Message("ARS_SaveAlreadyExist".Translate(), MessageTypeDefOf.RejectInput, false);
-                                                    return false;
-                                                }
-                                                return true;
-                                            }, Utils.getFilenameWithoutVF(rawName)));
-                                        }));
-
-                                        listFO.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_OP_DUPLICATE".Translate(), delegate
-                                        {
-                                            Find.WindowStack.Add(new Dialog_Input(delegate (string value)
-                                            {
-                                                string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                                                string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
-                                                string path = Path.Combine(savesDir, prefix + value + ".rws");
-
-                                                File.Copy(current.FileInfo.FullName, path);
-
-                                                string pathPreviewBase = Utils.getBasePathRSPreviews();
-                                                string pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
-                                                if (!File.Exists(pathPreview))
-                                                    pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
-
-                                                if (File.Exists(pathPreview))
-                                                {
-                                                    string newPathPreview = Path.Combine(pathPreviewBase, prefix + value + ".dat");
-                                                    File.Copy(pathPreview, newPathPreview);
-                                                }
-
-                                                string pathMetaBase = Utils.getBasePathRSMeta();
-                                                string pathMeta = Path.Combine(pathMetaBase, prefixedFileName + ".dat");
-                                                if (File.Exists(pathMeta))
-                                                {
-                                                    string newPathMeta = Path.Combine(pathMetaBase, prefix + value + ".dat");
-                                                    File.Copy(pathMeta, newPathMeta);
-                                                }
-
-                                                InvalidateDialogCaches();
-                                                Utils.changeFolder(Settings.curFolder, __instance);
-                                            }, delegate (string value)
-                                            {
-                                                string savesDir = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                                                string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + Utils.VFOLDERSEP : "";
-                                                string path = Path.Combine(savesDir, prefix + value + ".rws");
-                                                if (File.Exists(path))
-                                                {
-                                                    Messages.Message("ARS_SaveAlreadyExist".Translate(), MessageTypeDefOf.RejectInput, false);
-                                                    return false;
-                                                }
-                                                return true;
-                                            }, Utils.getFilenameWithoutVF(rawName)));
-                                        }));
-                                    }
-
-                                    // Récupération de la note existante (s'il y en a une) pour pré-remplir la boîte de dialogue
-                                    string currentNote = "";
-                                    string noteLib = "ARS_EditNoteMenuOption";
-                                    var existingMeta = Utils.getSaveMeta(prefixedFileName);
-                                    if (existingMeta != null && existingMeta.TryGetValue("note", out string savedNote) && !string.IsNullOrEmpty(savedNote))
-                                    {
-                                        currentNote = savedNote;
-                                    }
-                                    else
-                                        noteLib = "ARS_CreateNoteMenuOption";
-
-                                    listFO.Add(new FloatMenuOption(Utils.OPTNSTART + noteLib.Translate(), () =>
-                                    {
-                                        Find.WindowStack.Add(new Dialog_EditSaveNote(prefixedFileName, currentNote));
-                                    }));
-
-
-                                    Find.WindowStack.Add(new FloatMenu(listFO));
-                                }
-
-                                Text.Font = GameFont.Small;
+                                    Text.Font = GameFont.Small;
                                 Rect rect3 = new Rect(rect21.x - 100f, (rect.height - 36f) / 2f, 100f, 36f);
                                 if (!Settings.enableLiteMode)
                                 {
