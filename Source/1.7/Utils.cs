@@ -9,7 +9,6 @@ using HarmonyLib;
 using System.IO;
 using System.Globalization;
 using RimWorld.Planet;
-using System.Text.RegularExpressions;
 
 namespace aRandomKiwi.ARS
 {
@@ -17,7 +16,7 @@ namespace aRandomKiwi.ARS
     static class Utils
     {
         public static string basePathRS = "";
-        public static string filter="";
+        public static string filter = "";
         public static bool initDialog = false;
         public static string selectedSave = "";
         public static string saveToLoad = "";
@@ -30,23 +29,30 @@ namespace aRandomKiwi.ARS
 
         public static Vector2 metaScrollPosition;
 
+        // Cached previews
+        private const int MaxCachedPreviews = 12;
+        private static readonly List<string> previewCacheOrder = new List<string>();
         public static Dictionary<string, Texture2D> cachedPreviews = new Dictionary<string, Texture2D>();
         public static Dictionary<string, Dictionary<string, string>> cachedMeta = new Dictionary<string, Dictionary<string, string>>();
 
-        public static List<string> metaFields = new List<string> { "seed","scenario", "faction","storyteller", "time", "storytellerDifficulty", "nbMods", "nbColony", "nbColonist", "playTime"};
+        // Cached directories names
+        private static string cachedBasePathPreviews = null;
+        private static string cachedBasePathSaves = null;
+        private static string cachedBasePathMeta = null;
+
+        public static List<string> metaFields = new List<string> { "seed", "scenario", "faction", "storyteller", "time", "storytellerDifficulty", "nbMods", "nbColony", "nbColonist", "playTime" };
 
         public static string TranslateTicksToTextIRLSeconds(int ticks)
         {
-            //If less than one hour ingame then display seconds
             if (ticks < 2500)
                 return ticks.ToStringSecondsFromTicks();
             else
                 return ticks.ToStringTicksToPeriodVerbose(true);
         }
 
-        public static String FormatSize(long byteCount)
+        public static string FormatSize(long byteCount)
         {
-            string[] suf = { "B", "KB", "MB", "GB", "TB", "PB", "EB" }; //Longs run out around EB
+            string[] suf = { "B", "KB", "MB", "GB", "TB", "PB", "EB" };
             if (byteCount == 0)
                 return "0" + suf[0];
             long bytes = Math.Abs(byteCount);
@@ -57,111 +63,149 @@ namespace aRandomKiwi.ARS
 
         public static string replaceLastOccurrence(string Source, string Find, string Replace)
         {
-            int place = Source.LastIndexOf(Find);
-
+            int place = Source.LastIndexOf(Find, StringComparison.Ordinal);
             if (place == -1)
                 return Source;
 
-            string result = Source.Remove(place, Find.Length).Insert(place, Replace);
-            return result;
+            return Source.Remove(place, Find.Length).Insert(place, Replace);
         }
 
         public static string getBasePathRSPreviews()
         {
-            string ret = "";
-            ret = Path.Combine(GenFilePaths.SaveDataFolderPath, "RimSaves");
-            DirectoryInfo directoryInfo = new DirectoryInfo(ret);
-            if (!directoryInfo.Exists)
-            {
-                directoryInfo.Create();
-            }
-            ret = Path.Combine(ret, "Previews");
-            directoryInfo = new DirectoryInfo(ret);
-            if (!directoryInfo.Exists)
-            {
-                directoryInfo.Create();
-            }
+            if (cachedBasePathPreviews != null && Directory.Exists(cachedBasePathPreviews))
+                return cachedBasePathPreviews;
 
-            return folderSepRectify(ret);
+            string ret = Path.Combine(GenFilePaths.SaveDataFolderPath, "RimSaves", "Previews");
+            if (!Directory.Exists(ret))
+                Directory.CreateDirectory(ret);
+
+            cachedBasePathPreviews = folderSepRectify(ret);
+            return cachedBasePathPreviews;
         }
 
         public static string getBasePathSaves()
         {
-            string ret = "";
-            ret = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-            DirectoryInfo directoryInfo = new DirectoryInfo(ret);
-            if (!directoryInfo.Exists)
-            {
-                directoryInfo.Create();
-            }
+            if (cachedBasePathSaves != null && Directory.Exists(cachedBasePathSaves))
+                return cachedBasePathSaves;
 
-            return folderSepRectify(ret);
+            string ret = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+            if (!Directory.Exists(ret))
+                Directory.CreateDirectory(ret);
+
+            cachedBasePathSaves = folderSepRectify(ret);
+            return cachedBasePathSaves;
         }
 
         public static string getBasePathRSMeta()
         {
-            string ret = "";
-            ret = Path.Combine(GenFilePaths.SaveDataFolderPath, "RimSaves");
-            DirectoryInfo directoryInfo = new DirectoryInfo(ret);
-            if (!directoryInfo.Exists)
-            {
-                directoryInfo.Create();
-            }
-            ret = Path.Combine(ret, "Meta");
-            directoryInfo = new DirectoryInfo(ret);
-            if (!directoryInfo.Exists)
-            {
-                directoryInfo.Create();
-            }
+            if (cachedBasePathMeta != null && Directory.Exists(cachedBasePathMeta))
+                return cachedBasePathMeta;
 
-            return folderSepRectify(ret);
+            string ret = Path.Combine(GenFilePaths.SaveDataFolderPath, "RimSaves", "Meta");
+            if (!Directory.Exists(ret))
+                Directory.CreateDirectory(ret);
+
+            cachedBasePathMeta = folderSepRectify(ret);
+            return cachedBasePathMeta;
         }
 
         public static string folderSepRectify(string path)
         {
             if (Path.DirectorySeparatorChar == '\\')
-            {
                 return path.Replace('/', '\\');
-            }
             else
                 return path.Replace('\\', '/');
-                    
         }
 
         public static Texture2D loadPreview(string fullPath)
         {
-            if (cachedPreviews.ContainsKey(fullPath))
-                return cachedPreviews[fullPath];
-            else
-            {
-                Texture2D tmp = Utils.customTexLoad(fullPath);
-                if (tmp != null)
-                    cachedPreviews[fullPath] = tmp;
+            if (string.IsNullOrEmpty(fullPath))
+                return null;
 
-                return tmp;
+            if (cachedPreviews.TryGetValue(fullPath, out Texture2D existing))
+            {
+                if (existing != null)
+                {
+                    previewCacheOrder.Remove(fullPath);
+                    previewCacheOrder.Add(fullPath);
+                    return existing;
+                }
+                cachedPreviews.Remove(fullPath);
+                previewCacheOrder.Remove(fullPath);
+            }
+
+            Texture2D tmp = customTexLoad(fullPath);
+            if (tmp != null)
+            {
+                cachedPreviews[fullPath] = tmp;
+                previewCacheOrder.Remove(fullPath);
+                previewCacheOrder.Add(fullPath);
+
+                while (previewCacheOrder.Count > MaxCachedPreviews)
+                {
+                    string oldestKey = previewCacheOrder[0];
+                    previewCacheOrder.RemoveAt(0);
+                    if (cachedPreviews.TryGetValue(oldestKey, out Texture2D oldTex))
+                    {
+                        cachedPreviews.Remove(oldestKey);
+                        if (oldTex != null && oldTex != Tex.texBGNoPreview)
+                        {
+                            UnityEngine.Object.Destroy(oldTex);
+                        }
+                    }
+                }
+            }
+
+            return tmp;
+        }
+
+        public static void removeCachedPreview(string fullPath)
+        {
+            if (string.IsNullOrEmpty(fullPath))
+                return;
+
+            previewCacheOrder.Remove(fullPath);
+            if (cachedPreviews.TryGetValue(fullPath, out Texture2D oldTex))
+            {
+                cachedPreviews.Remove(fullPath);
+                if (oldTex != null && oldTex != Tex.texBGNoPreview)
+                {
+                    UnityEngine.Object.Destroy(oldTex);
+                }
             }
         }
 
         public static void updateCachedPreviewPath(string prevFP, string newFP)
         {
-            if (cachedPreviews.ContainsKey(prevFP))
+            if (cachedPreviews.TryGetValue(prevFP, out Texture2D tex))
             {
-                cachedPreviews[newFP] = cachedPreviews[prevFP];
+                cachedPreviews.Remove(prevFP);
+                previewCacheOrder.Remove(prevFP);
+
+                if (cachedPreviews.TryGetValue(newFP, out Texture2D existingNew) && existingNew != null && existingNew != tex && existingNew != Tex.texBGNoPreview)
+                {
+                    UnityEngine.Object.Destroy(existingNew);
+                }
+
+                cachedPreviews[newFP] = tex;
+                previewCacheOrder.Remove(newFP);
+                previewCacheOrder.Add(newFP);
             }
         }
 
         public static void updateCachedMetaPath(string prevFP, string newFP)
         {
-            if (cachedMeta.ContainsKey(prevFP))
+            if (cachedMeta.TryGetValue(prevFP, out var meta))
             {
-                cachedMeta[newFP] = cachedMeta[prevFP];
+                cachedMeta.Remove(prevFP);
+                cachedMeta[newFP] = meta;
             }
         }
 
         public static int getNumberActiveMods()
         {
             int ret = 0;
-            foreach(var m in ModLister.AllInstalledMods)
+            foreach (var m in ModLister.AllInstalledMods)
             {
                 if (m.Active)
                     ret++;
@@ -172,16 +216,16 @@ namespace aRandomKiwi.ARS
         public static int getNumberColonists()
         {
             int ret = 0;
-            foreach(var m in Find.Maps)
+            foreach (var m in Find.Maps)
             {
                 ret += m.mapPawns.ColonistCount;
             }
 
-            foreach(var c in Find.World.worldObjects.Caravans)
+            foreach (var c in Find.World.worldObjects.Caravans)
             {
-                if(c.pawns != null)
+                if (c.pawns != null)
                 {
-                    foreach(var p in c.pawns)
+                    foreach (var p in c.pawns)
                     {
                         if (p.IsColonist)
                             ret++;
@@ -199,27 +243,11 @@ namespace aRandomKiwi.ARS
                 Dictionary<string, string> meta = new Dictionary<string, string>();
 
                 meta["seed"] = Find.World.info.seedString;
-
                 meta["faction"] = Find.FactionManager.OfPlayer.Name;
-
-                if (ModLister.AllInstalledMods != null)
-                    meta["nbMods"] = getNumberActiveMods().ToString(); //ScribeMetaHeaderUtility.loadedModIdsList.Count.ToString();
-                else
-                    meta["nbMods"] = "";
-                if (Find.Scenario != null)
-                    meta["scenario"] = Find.Scenario.name;
-                else
-                    meta["scenario"] = "";
-
-                if (Find.Storyteller != null)
-                    meta["storyteller"] = Find.Storyteller.def.LabelCap;
-                else
-                    meta["storyteller"] = "";
-
-                if (Find.Storyteller != null && Find.Storyteller.difficulty != null)
-                    meta["storytellerDifficulty"] = Find.Storyteller.difficultyDef.LabelCap;
-                else
-                    meta["storytellerDifficulty"] = "";
+                meta["nbMods"] = (ModLister.AllInstalledMods != null) ? getNumberActiveMods().ToString() : "";
+                meta["scenario"] = (Find.Scenario != null) ? Find.Scenario.name : "";
+                meta["storyteller"] = (Find.Storyteller != null) ? Find.Storyteller.def.LabelCap : "";
+                meta["storytellerDifficulty"] = (Find.Storyteller != null && Find.Storyteller.difficulty != null) ? Find.Storyteller.difficultyDef.LabelCap : "";
 
                 int nbColony = 0;
                 foreach (var m in Find.Maps)
@@ -228,35 +256,19 @@ namespace aRandomKiwi.ARS
                         nbColony++;
                 }
                 meta["nbColony"] = nbColony.ToString();
-                meta["nbColonist"] = getNumberColonists().ToString(); // Find.ColonistBar.Entries.Count.ToString();
+                meta["nbColonist"] = getNumberColonists().ToString();
 
-                StringBuilder stringBuilder = new StringBuilder();
                 if (Find.GameInfo != null)
                 {
                     TimeSpan timeSpan = new TimeSpan(0, 0, (int)Find.GameInfo.RealPlayTimeInteracting);
-                    stringBuilder.Append(string.Concat(new object[]
-                    {
-                        timeSpan.Days,
-                        "LetterDay".Translate(),
-                        " ",
-                        timeSpan.Hours,
-                        "LetterHour".Translate(),
-                        " ",
-                        timeSpan.Minutes,
-                        "LetterMinute".Translate(),
-                        " ",
-                        timeSpan.Seconds,
-                        "LetterSecond".Translate()
-                    }));
-                    meta["playTime"] = stringBuilder.ToString();
+                    meta["playTime"] = $"{timeSpan.Days}{"LetterDay".Translate()} {timeSpan.Hours}{"LetterHour".Translate()} {timeSpan.Minutes}{"LetterMinute".Translate()} {timeSpan.Seconds}{"LetterSecond".Translate()}";
                 }
                 else
+                {
                     meta["playTime"] = "";
+                }
 
-                Vector2 location;
-                location.x = 0;
-                location.y = 0;
-
+                Vector2 location = Vector2.zero;
                 if (WorldRendererUtility.WorldRendered && Find.WorldSelector != null && Find.WorldSelector.SelectedTile >= 0)
                 {
                     location = Find.WorldGrid.LongLatOf(Find.WorldSelector.SelectedTile);
@@ -265,70 +277,55 @@ namespace aRandomKiwi.ARS
                 {
                     location = Find.WorldGrid.LongLatOf(Find.WorldSelector.FirstSelectedObject.Tile);
                 }
-                else
+                else if (Find.CurrentMap != null && Find.WorldGrid != null)
                 {
-                    if (Find.CurrentMap == null)
-                    {
-                        if (Find.WorldGrid != null)
-                            location = Find.WorldGrid.LongLatOf(0);
-                    }
-                    else
-                    {
-                        if (Find.WorldGrid != null)
-                            location = Find.WorldGrid.LongLatOf(Find.CurrentMap.Tile);
-                    }
+                    location = Find.WorldGrid.LongLatOf(Find.CurrentMap.Tile);
+                }
+                else if (Find.WorldGrid != null)
+                {
+                    location = Find.WorldGrid.LongLatOf(0);
                 }
 
                 if (Find.TickManager != null)
                 {
-                    int index = GenDate.HourInteger((long)Find.TickManager.TicksAbs, location.x);
-                    int num = GenDate.DayOfTwelfth((long)Find.TickManager.TicksAbs, location.x);
                     Season season = GenDate.Season((long)Find.TickManager.TicksAbs, location);
-                    Quadrum quadrum = GenDate.Quadrum((long)Find.TickManager.TicksAbs, location.x);
-                    int num2 = GenDate.Year((long)Find.TickManager.TicksAbs, location.x);
-                    string text = season.LabelCap();
-
                     meta["time"] = GenDate.DateReadoutStringAt((long)Find.TickManager.TicksAbs, location) + " (" + season.Label() + ")";
                 }
                 else
                 {
                     meta["time"] = "";
                 }
-                //meta["lastEvent1"] = 
 
-                if (Find.Archive != null && Find.Archive.ArchivablesListForReading.Count() > 0)
+                if (Find.Archive != null && Find.Archive.ArchivablesListForReading.Count > 0)
                 {
-                    var orderByResult = from s in Find.Archive.ArchivablesListForReading
-                                        orderby s.CreatedTicksGame
-                                        select s;
+                    var orderByResult = Find.Archive.ArchivablesListForReading
+                        .OfType<Letter>()
+                        .OrderByDescending( s => s.arrivalTick)
+                        .Take(15);
 
-                    int nb = 0;
-                    string prefix = "";
-                    meta["lastIncident"] = "";
-                    foreach (var el in orderByResult.Reverse())
+                    StringBuilder sbIncidents = new StringBuilder();
+                    bool first = true;
+                    foreach (var cl in orderByResult)
                     {
-                        if (el is Letter)
-                        {
-                            Letter cl = (Letter)el;
-                            prefix = cl.def.color.r + "," + cl.def.color.g + "," + cl.def.color.b + "-";
-                            meta["lastIncident"] += prefix + el.ArchivedLabel;
-                            if (nb == 14)
-                                break;
-                            meta["lastIncident"] += "\n";
-                            nb++;
-                        }
+                        if (!first)
+                            sbIncidents.Append('\n');
+                        first = false;
+                        sbIncidents.Append(cl.def.color.r)
+                            .Append(',')
+                            .Append(cl.def.color.g)
+                            .Append(',')
+                            .Append(cl.def.color.b)
+                            .Append('-')
+                            .Append(cl.Label);
                     }
+                    meta["lastIncident"] = sbIncidents.ToString();
                 }
 
-
                 string fp = Path.Combine(getBasePathRSMeta(), saveName) + ".dat";
-
-                //Caching
                 cachedMeta[saveName] = meta;
-                //foreacFind.Archive.ArchivablesListForReading
                 serialize(meta, fp);
             }
-            catch(Exception e)
+            catch (Exception e)
             {
                 Log.Message("[RimSaves] :  " + e.Message);
             }
@@ -336,22 +333,21 @@ namespace aRandomKiwi.ARS
 
         public static Dictionary<string, string> getSaveMeta(string saveName)
         {
-            string fp = Path.Combine(getBasePathRSMeta(),saveName)+".dat";
+            if (string.IsNullOrEmpty(saveName))
+                return null;
 
-            if (cachedMeta.ContainsKey(saveName))
-                return cachedMeta[saveName];
-            else
+            if (cachedMeta.TryGetValue(saveName, out var cached))
+                return cached;
+
+            string fp = Path.Combine(getBasePathRSMeta(), saveName) + ".dat";
+            if (File.Exists(fp))
             {
-                if (File.Exists(fp))
-                {
-                    Dictionary<string, string> ret = unserialize(fp);
-                    if (ret != null)
-                        cachedMeta[saveName] = ret;
-                    return ret;
-                }
-                else
-                    return null;
+                Dictionary<string, string> ret = unserialize(fp);
+                if (ret != null)
+                    cachedMeta[saveName] = ret;
+                return ret;
             }
+            return null;
         }
 
         public static void setSaveMeta(string saveName, Dictionary<string, string> data)
@@ -366,20 +362,40 @@ namespace aRandomKiwi.ARS
 
         public static Texture2D customTexLoad(string fullPath, int w = 64, int h = 64)
         {
-            if (!File.Exists(fullPath))
+            if (string.IsNullOrEmpty(fullPath) || !File.Exists(fullPath))
                 return null;
-            var texture = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            byte[] oFileBytes = null;
-            using (System.IO.FileStream fs = System.IO.File.Open(fullPath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))
+
+            try
             {
-                int numBytesToRead = Convert.ToInt32(fs.Length);
-                oFileBytes = new byte[(numBytesToRead)];
-                fs.Read(oFileBytes, 0, numBytesToRead);
-                fs.Close();
-                fs.Dispose();
-                texture.LoadImage(oFileBytes);
+                byte[] oFileBytes;
+                using (FileStream fs = File.Open(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    int numBytesToRead = Convert.ToInt32(fs.Length);
+                    if (numBytesToRead <= 0)
+                        return null;
+                    oFileBytes = new byte[numBytesToRead];
+                    int offset = 0;
+                    while (offset < numBytesToRead)
+                    {
+                        int read = fs.Read(oFileBytes, offset, numBytesToRead - offset);
+                        if (read <= 0) break;
+                        offset += read;
+                    }
+                }
+
+                var texture = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                if (!texture.LoadImage(oFileBytes) || texture.width <= 0 || texture.height <= 0)
+                {
+                    UnityEngine.Object.Destroy(texture);
+                    return null;
+                }
+                return texture;
             }
-            return texture;
+            catch (Exception e)
+            {
+                logMsg("customTexLoad failed (" + fullPath + ") : " + e.Message);
+                return null;
+            }
         }
 
         public static string addPrefix(string fileName, bool fullPath = true)
@@ -387,67 +403,83 @@ namespace aRandomKiwi.ARS
             string vfPrefix = "";
             if (Settings.curFolder != "Default")
             {
-                //If for any reason there is the signature of VF then we squeeze the addition of the VF
-                if (!fileName.Contains(Utils.VFOLDERSEP))
-                    vfPrefix = Settings.curFolder + Utils.VFOLDERSEP;
+                if (!fileName.Contains(VFOLDERSEP))
+                    vfPrefix = Settings.curFolder + VFOLDERSEP;
             }
 
-            string path = "";
-
-            if (fullPath)
-                path = GenFilePaths.FilePathForSavedGame(vfPrefix + fileName);
-            else
-                path = vfPrefix + fileName;
-
-            return path;
+            return fullPath
+                ? GenFilePaths.FilePathForSavedGame(vfPrefix + fileName)
+                : vfPrefix + fileName;
         }
 
-        public static void showFolderList(Action<string> cb,string folderToAvoid, bool showNbSave = true)
+        public static void showFolderList(Action<string> cb, string folderToAvoid, bool showNbSave = true)
         {
             List<FloatMenuOption> list = new List<FloatMenuOption>();
             Settings.folders.Sort();
+
+            Dictionary<string, int> countsByFolder = showNbSave ? getAllFolderSaveCounts() : null;
+
             foreach (string cfolder in Settings.folders)
             {
-                string nbs = "";
-                int nb = 0;
-
-                if (showNbSave)
-                {
-                    nb = getNbSavesInVF(cfolder);
-                    nbs = " "+"ARS_nbSaves".Translate(nb);
-                }
-                //If folder to avoid we continue the loop without adding it
                 if (folderToAvoid == cfolder)
                     continue;
-                list.Add(new FloatMenuOption(Utils.OPTNSTART+cfolder+nbs, delegate
+
+                string nbs = "";
+                if (showNbSave)
                 {
-                    cb(cfolder);
-                }, MenuOptionPriority.Default, null, null, 0f, null, null));
+                    int nb = (countsByFolder != null && countsByFolder.TryGetValue(cfolder, out int c)) ? c : 0;
+                    nbs = " " + "ARS_nbSaves".Translate(nb);
+                }
+
+                string folderCapture = cfolder;
+                list.Add(new FloatMenuOption(OPTNSTART + folderCapture + nbs, delegate
+                {
+                    cb(folderCapture);
+                }));
             }
             if (list.Count != 0)
             {
-                FloatMenu fm = new FloatMenu(list);
-                Find.WindowStack.Add(fm);
+                Find.WindowStack.Add(new FloatMenu(list));
             }
+        }
+
+        private static Dictionary<string, int> getAllFolderSaveCounts()
+        {
+            var counts = new Dictionary<string, int>();
+            try
+            {
+                string savesDir = getBasePathSaves();
+                foreach (string file in Directory.EnumerateFiles(savesDir, "*.rws"))
+                {
+                    string name = Path.GetFileName(file);
+                    int idx = name.IndexOf(VFOLDERSEP, StringComparison.Ordinal);
+                    string folder = (idx > 0) ? name.Substring(0, idx) : "Default";
+                    counts[folder] = counts.TryGetValue(folder, out int cur) ? cur + 1 : 1;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return counts;
         }
 
         public static void changeFolder(string cfolder, Dialog_FileList instance)
         {
-            //Change of current file
             Settings.curFolder = cfolder;
-            Utils.curModRef.WriteSettings();
-            Utils.DialogNeedOrdering = true;
+            curModRef.WriteSettings();
+            DialogNeedOrdering = true;
+            Dialog_FileList_Patch.InvalidateDialogCaches();
             Traverse.Create(instance).Method("ReloadFiles").GetValue();
         }
 
-        public static void getVFPosFromPath(string path,out int pos1, out int pos2)
+        public static void getVFPosFromPath(string path, out int pos1, out int pos2)
         {
             pos1 = 0;
-            pos2 = path.IndexOf(Utils.VFOLDERSEP);
+            pos2 = path.IndexOf(VFOLDERSEP, StringComparison.Ordinal);
 
             for (int i = pos2; i > 0; i--)
             {
-                if (path.ElementAt(i) == Path.DirectorySeparatorChar)
+                if (path[i] == Path.DirectorySeparatorChar)
                 {
                     pos1 = i + 1;
                     break;
@@ -457,43 +489,36 @@ namespace aRandomKiwi.ARS
 
         public static string getFilenameWithoutVF(string fn)
         {
-            if (fn.Contains(VFOLDERSEP))
-            {
-                int pos1 = fn.IndexOf(Utils.VFOLDERSEP);
-                string vf = fn.Substring(0, pos1 + 3);
-                return fn.Replace(vf, "");
-            }
-            else
-            {
-                return fn;
-            }
+            int pos1 = fn.IndexOf(VFOLDERSEP, StringComparison.Ordinal);
+            if (pos1 >= 0)
+                return fn.Substring(pos1 + 3);
+            return fn;
         }
 
         public static int getNbSavesInVF(string vf)
         {
             try
             {
-                string text = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-                DirectoryInfo directoryInfo = new DirectoryInfo(text);
-                IOrderedEnumerable<FileInfo> res;
-
-                if (vf== "Default")
+                string savesDir = getBasePathSaves();
+                int count = 0;
+                if (vf == "Default")
                 {
-                    //Return only path which dont contain the virtual folder signature
-                    res = from f in directoryInfo.GetFiles()
-                               where f.Extension == ".rws" && !f.FullName.Contains(Utils.VFOLDERSEP)
-                               orderby f.LastWriteTime descending
-                               select f;
+                    foreach (string file in Directory.EnumerateFiles(savesDir, "*.rws"))
+                    {
+                        if (!Path.GetFileName(file).Contains(VFOLDERSEP))
+                            count++;
+                    }
                 }
                 else
                 {
-                    res = from f in directoryInfo.GetFiles()
-                               where f.Extension == ".rws" && f.FullName.Contains(vf + Utils.VFOLDERSEP)
-                               orderby f.LastWriteTime descending
-                               select f;
+                    string prefix = vf + VFOLDERSEP;
+                    foreach (string file in Directory.EnumerateFiles(savesDir, "*.rws"))
+                    {
+                        if (Path.GetFileName(file).StartsWith(prefix, StringComparison.Ordinal))
+                            count++;
+                    }
                 }
-
-                return res.Count();
+                return count;
             }
             catch (Exception)
             {
@@ -503,82 +528,58 @@ namespace aRandomKiwi.ARS
 
         public static void renameCurFolder(string newName)
         {
-            string text = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
+            string text = getBasePathSaves();
             DirectoryInfo directoryInfo = new DirectoryInfo(text);
-            IOrderedEnumerable<FileInfo> res;
 
-            string curPrefix = Settings.curFolder + Utils.VFOLDERSEP;
-            string newPrefix = newName + Utils.VFOLDERSEP;
+            string curPrefix = Settings.curFolder + VFOLDERSEP;
+            string newPrefix = newName + VFOLDERSEP;
 
-            //Constitution list of saves storing the specified VF
-            res = from f in directoryInfo.GetFiles()
-                  where f.Extension == ".rws" && f.FullName.Contains(curPrefix)
-                  orderby f.LastWriteTime descending
-                  select f;
+            var res = directoryInfo.GetFiles("*.rws")
+                .Where(f => f.Name.StartsWith(curPrefix, StringComparison.Ordinal))
+                .ToList();
 
-            //For each of these we will replace the vf by the new one
             foreach (var file in res)
             {
-                string newPath = file.FullName;
-                newPath = newPath.Replace(curPrefix, newPrefix);
-
-                //Rename backup file
-                System.IO.File.Move(file.FullName, newPath);
-                //Log.Message(file.FullName + " " + newPath);
+                string newPath = Path.Combine(text, ReplaceFirst(file.Name, curPrefix, newPrefix));
+                File.Move(file.FullName, newPath);
             }
 
-            //Constitution list of previews storing the specified VF
-            string text2 = Utils.getBasePathRSPreviews();
+            string text2 = getBasePathRSPreviews();
             directoryInfo = new DirectoryInfo(text2);
-            res = from f in directoryInfo.GetFiles()
-                  where (f.Extension == ".jpg" || f.Extension == ".dat") && f.FullName.Contains(curPrefix)
-                  orderby f.LastWriteTime descending
-                  select f;
+            var previewFiles = directoryInfo.GetFiles()
+                .Where(f => (f.Extension == ".jpg" || f.Extension == ".dat") && f.Name.StartsWith(curPrefix, StringComparison.Ordinal))
+                .ToList();
 
-            //Same for the preview
-            foreach (var file in res)
+            foreach (var file in previewFiles)
             {
-                string newPath = file.FullName;
-                newPath = newPath.Replace(curPrefix, newPrefix);
-
-                
-                System.IO.File.Move(file.FullName, newPath);
-                //Updating the preview cache
-                Utils.updateCachedPreviewPath(file.FullName, newPath);
+                string newPath = Path.Combine(text2, ReplaceFirst(file.Name, curPrefix, newPrefix));
+                File.Move(file.FullName, newPath);
+                updateCachedPreviewPath(file.FullName, newPath);
             }
 
-            //Same meta
-            //Constitution list of previews storing the specified VF
-            text2 = Utils.getBasePathRSMeta();
+            text2 = getBasePathRSMeta();
             directoryInfo = new DirectoryInfo(text2);
-            res = from f in directoryInfo.GetFiles()
-                  where f.Extension == ".dat" && f.FullName.Contains(curPrefix)
-                  orderby f.LastWriteTime descending
-                  select f;
+            var metaFiles = directoryInfo.GetFiles("*.dat")
+                .Where(f => f.Name.StartsWith(curPrefix, StringComparison.Ordinal))
+                .ToList();
 
-            //Pareil pour les preview
-            foreach (var file in res)
+            foreach (var file in metaFiles)
             {
-                string newPath = file.FullName;
-                newPath = newPath.Replace(curPrefix, newPrefix);
-
-
-                System.IO.File.Move(file.FullName, newPath);
-                //Updating the preview cache
-                Utils.updateCachedMetaPath(file.FullName, newPath);
+                string newPath = Path.Combine(text2, ReplaceFirst(file.Name, curPrefix, newPrefix));
+                File.Move(file.FullName, newPath);
+                updateCachedMetaPath(file.FullName, newPath);
             }
 
-            //Search through records to replace name
-            Settings.folders[Settings.folders.FindIndex(ind => ind.Equals(Settings.curFolder))] = newName;
+            int idx = Settings.folders.FindIndex(ind => ind.Equals(Settings.curFolder));
+            if (idx >= 0)
+                Settings.folders[idx] = newName;
             Settings.curFolder = newName;
-            Utils.curModRef.WriteSettings();
-
+            curModRef.WriteSettings();
         }
 
         public static bool isValidFilename(string fn)
         {
-            return !string.IsNullOrEmpty(fn) &&
-              fn.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+            return !string.IsNullOrEmpty(fn) && fn.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
         }
 
         public static void logMsg(string msg)
@@ -595,16 +596,19 @@ namespace aRandomKiwi.ARS
 
         static void serialize(Dictionary<string, string> data, string path)
         {
-            string ret= "";
-            int nb = data.Count;
-            
+            StringBuilder sb = new StringBuilder();
+            bool first = true;
             foreach (var el in data)
             {
-                ret += System.Uri.EscapeDataString(el.Key) + ":" + System.Uri.EscapeDataString(el.Value)+",";
+                if (!first)
+                    sb.Append(',');
+                first = false;
+                sb.Append(Uri.EscapeDataString(el.Key))
+                  .Append(':')
+                  .Append(Uri.EscapeDataString(el.Value ?? ""));
             }
 
-            ret = ret.TrimEnd(',');
-            System.IO.File.WriteAllText(path, ret);
+            File.WriteAllText(path, sb.ToString());
         }
 
         public static Dictionary<string, string> unserialize(string path)
@@ -612,31 +616,30 @@ namespace aRandomKiwi.ARS
             if (!File.Exists(path))
                 return null;
 
-            string text = System.IO.File.ReadAllText(@path);
+            string text = File.ReadAllText(path);
             string[] parts = text.Split(',');
             Dictionary<string, string> ret = null;
-            foreach(var cp in parts)
+            foreach (var cp in parts)
             {
-                if (!cp.Contains(":"))
+                int sepIdx = cp.IndexOf(':');
+                if (sepIdx < 0)
                     continue;
 
-                string[] parts2 = cp.Split(new[] { ':' }, 2);
                 if (ret == null)
                     ret = new Dictionary<string, string>();
-                ret.Add(System.Uri.UnescapeDataString(parts2[0]), System.Uri.UnescapeDataString(parts2[1]));
+                ret[Uri.UnescapeDataString(cp.Substring(0, sepIdx))] = Uri.UnescapeDataString(cp.Substring(sepIdx + 1));
             }
             return ret;
         }
 
         public static string getUniqueSuffix()
         {
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            return "."+now.ToUnixTimeMilliseconds().ToString();
+            return "." + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
         }
 
         public static string SanitizeFileName(string fileName, char replacementChar = '-')
         {
-            var blackList = new HashSet<char>(System.IO.Path.GetInvalidFileNameChars());
+            var blackList = new HashSet<char>(Path.GetInvalidFileNameChars());
             var output = fileName.ToCharArray();
             for (int i = 0, ln = output.Length; i < ln; i++)
             {
@@ -645,69 +648,66 @@ namespace aRandomKiwi.ARS
                     output[i] = replacementChar;
                 }
             }
-            return new String(output);
+            return new string(output);
         }
-
 
         public static void showSaveOrderModeList()
         {
             List<FloatMenuOption> list = new List<FloatMenuOption>();
-            list.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_SaveOrderByDateDESC".Translate(), delegate
+            list.Add(new FloatMenuOption(OPTNSTART + "ARS_SaveOrderByDateDESC".Translate(), delegate
             {
                 Settings.currentSavesOrderMode = 1;
-                Utils.DialogNeedOrdering = true;
-            }, MenuOptionPriority.Default, null, null, 0f, null, null));
+                DialogNeedOrdering = true;
+            }));
 
-            list.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_SaveOrderByDateASC".Translate(), delegate
+            list.Add(new FloatMenuOption(OPTNSTART + "ARS_SaveOrderByDateASC".Translate(), delegate
             {
                 Settings.currentSavesOrderMode = 2;
-                Utils.DialogNeedOrdering = true;
-            }, MenuOptionPriority.Default, null, null, 0f, null, null));
+                DialogNeedOrdering = true;
+            }));
 
-            list.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_SaveOrderByNameDESC".Translate(), delegate
+            list.Add(new FloatMenuOption(OPTNSTART + "ARS_SaveOrderByNameDESC".Translate(), delegate
             {
                 Settings.currentSavesOrderMode = 3;
-                Utils.DialogNeedOrdering = true;
-            }, MenuOptionPriority.Default, null, null, 0f, null, null));
+                DialogNeedOrdering = true;
+            }));
 
-            list.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_SaveOrderByNameASC".Translate(), delegate
+            list.Add(new FloatMenuOption(OPTNSTART + "ARS_SaveOrderByNameASC".Translate(), delegate
             {
                 Settings.currentSavesOrderMode = 4;
-                Utils.DialogNeedOrdering = true;
-            }, MenuOptionPriority.Default, null, null, 0f, null, null));
+                DialogNeedOrdering = true;
+            }));
 
-            list.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_SaveOrderBySizeDESC".Translate(), delegate
+            list.Add(new FloatMenuOption(OPTNSTART + "ARS_SaveOrderBySizeDESC".Translate(), delegate
             {
                 Settings.currentSavesOrderMode = 5;
-                Utils.DialogNeedOrdering = true;
-            }, MenuOptionPriority.Default, null, null, 0f, null, null));
+                DialogNeedOrdering = true;
+            }));
 
-            list.Add(new FloatMenuOption(Utils.OPTNSTART + "ARS_SaveOrderBySizeASC".Translate(), delegate
+            list.Add(new FloatMenuOption(OPTNSTART + "ARS_SaveOrderBySizeASC".Translate(), delegate
             {
                 Settings.currentSavesOrderMode = 6;
-                Utils.DialogNeedOrdering = true;
-            }, MenuOptionPriority.Default, null, null, 0f, null, null));
+                DialogNeedOrdering = true;
+            }));
 
-
-
-            FloatMenu fm = new FloatMenu(list);
-            Find.WindowStack.Add(fm);
+            Find.WindowStack.Add(new FloatMenu(list));
         }
 
         public static void deleteSaveMetas(string prefixedFileName)
         {
-            //Preview
-            string pathPreviewBase = Utils.getBasePathRSPreviews();
-            string pathPreview = "";
-            pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
-            if (!File.Exists(pathPreview))
-                pathPreview = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
+            string pathPreviewBase = getBasePathRSPreviews();
+            string pathPreviewDat = Path.Combine(pathPreviewBase, prefixedFileName + ".dat");
+            string pathPreviewJpg = Path.Combine(pathPreviewBase, prefixedFileName + ".jpg");
 
+            removeCachedPreview(pathPreviewDat);
+            removeCachedPreview(pathPreviewJpg);
+
+            string pathPreview = File.Exists(pathPreviewDat) ? pathPreviewDat : pathPreviewJpg;
             if (File.Exists(pathPreview))
             {
                 try
                 {
-                    System.IO.File.Delete(pathPreview);
+                    File.Delete(pathPreview);
                 }
                 catch (Exception)
                 {
@@ -715,15 +715,13 @@ namespace aRandomKiwi.ARS
                 }
             }
 
-            //If associated meta
-            string pathMeta = Utils.getBasePathRSMeta();
-            pathMeta = Path.Combine(pathMeta, prefixedFileName + ".dat");
-
+            cachedMeta.Remove(prefixedFileName);
+            string pathMeta = Path.Combine(getBasePathRSMeta(), prefixedFileName + ".dat");
             if (File.Exists(pathMeta))
             {
                 try
                 {
-                    System.IO.File.Delete(pathMeta);
+                    File.Delete(pathMeta);
                 }
                 catch (Exception)
                 {
@@ -734,39 +732,30 @@ namespace aRandomKiwi.ARS
 
         public static void keepLatestSaves(string predicate, int max)
         {
-            string path = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
-            string prefix = "";
-            if (Settings.curFolder != "Default")
-                prefix = Settings.curFolder + Utils.VFOLDERSEP;
+            string path = getBasePathSaves();
+            string prefix = (Settings.curFolder != "Default") ? Settings.curFolder + VFOLDERSEP : "";
 
             DirectoryInfo directoryInfo = new DirectoryInfo(path);
-            IOrderedEnumerable<FileInfo> res;
+            var res = directoryInfo.GetFiles("*.rws")
+                .Where(f => f.Name.StartsWith(prefix + predicate, StringComparison.Ordinal))
+                .OrderByDescending(f => f.LastWriteTime);
 
-            res = from f in directoryInfo.GetFiles()
-                  where f.Extension == ".rws" && f.Name.StartsWith(prefix + predicate)
-                  orderby f.LastWriteTime descending
-                  select f;
-
-            foreach(var el in res.Skip(max))
+            foreach (var el in res.Skip(max))
             {
                 string fileNameWithoutExtension = Path.GetFileNameWithoutExtension(el.Name);
-                string prefixedFileName = Utils.addPrefix(fileNameWithoutExtension, false);
-                //Remove save file
+                string prefixedFileName = addPrefix(fileNameWithoutExtension, false);
                 el.Delete();
-                //Remove metas
                 deleteSaveMetas(prefixedFileName);
             }
         }
 
         public static string ReplaceFirst(string str, string term, string replace)
         {
-            int position = str.IndexOf(term);
+            int position = str.IndexOf(term, StringComparison.Ordinal);
             if (position < 0)
-            {
                 return str;
-            }
-            str = str.Substring(0, position) + replace + str.Substring(position + term.Length);
-            return str;
+
+            return str.Substring(0, position) + replace + str.Substring(position + term.Length);
         }
 
         public static List<string> negativeIncidents = null;

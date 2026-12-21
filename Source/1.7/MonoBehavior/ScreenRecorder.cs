@@ -160,7 +160,12 @@ namespace aRandomKiwi.ARS
                         LongEventHandler.ExecuteWhenFinished(() =>
                         {
                             if (filename != null && Utils.cachedPreviews != null && Utils.cachedPreviews.ContainsKey(filename))
+                            {
                                 Utils.cachedPreviews.Remove(filename);
+                                Dialog_FileList_Patch.InvalidateDialogCaches();
+                                Utils.removeCachedPreview(filename);
+
+                            }
                         });
                     }
                     catch (Exception e)
