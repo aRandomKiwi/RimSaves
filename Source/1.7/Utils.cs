@@ -398,7 +398,7 @@ namespace aRandomKiwi.ARS
         public static string addPrefix(string fileName, bool fullPath = true)
         {
             string vfPrefix = "";
-            if (Settings.curFolder != "Default")
+            if (Settings.curFolder != "Default" && Settings.curFolder != TRASH_FOLDER)
             {
                 if (!fileName.Contains(VFOLDERSEP))
                     vfPrefix = Settings.curFolder + VFOLDERSEP;

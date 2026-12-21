@@ -82,6 +82,28 @@ namespace aRandomKiwi.ARS
             return transKey;
         }
 
+        [HarmonyPatch(typeof(Window), "PostClose")]
+        public class PostClose_Patch
+        {
+            [HarmonyPostfix]
+            public static void Listener(Window __instance)
+            {
+                if (!(__instance is Dialog_SaveFileList
+                    || __instance is Dialog_SaveFileList_Load
+                    || __instance is Dialog_SaveFileList_Save))
+                {
+                    return;
+                }
+
+                if (Settings.curFolder == Utils.TRASH_FOLDER)
+                {
+                    Settings.curFolder = "Default";
+                    Utils.curModRef?.WriteSettings();
+                    InvalidateDialogCaches();
+                }
+            }
+        }
+
         [HarmonyPatch(typeof(Dialog_FileList), "get_InitialSize")]
         public class get_InitialSize
         {
