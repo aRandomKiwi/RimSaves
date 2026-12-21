@@ -1036,6 +1036,6 @@ namespace aRandomKiwi.ARS
         public static readonly string OPTNSTART = "-            ";
         public static readonly string TRASH_FOLDER = "__Trash__";
         public static RimSaves curModRef;
-        public static readonly string RSRelease = "RimSaves NX rev28";
+        public static readonly string RSRelease = "RimSaves NX rev30";
     }
 }
