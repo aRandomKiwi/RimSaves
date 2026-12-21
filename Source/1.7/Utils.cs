@@ -301,25 +301,25 @@ namespace aRandomKiwi.ARS
 
                 if (Find.Archive != null && Find.Archive.ArchivablesListForReading.Count > 0)
                 {
-                    var orderByResult = Find.Archive.ArchivablesListForReading
-                        .OfType<Letter>()
-                        .OrderByDescending( s => s.arrivalTick)
-                        .Take(15);
-
+                    var archivables = Find.Archive.ArchivablesListForReading;
                     StringBuilder sbIncidents = new StringBuilder();
-                    bool first = true;
-                    foreach (var cl in orderByResult)
+                    int found = 0;
+
+                    for (int i = archivables.Count - 1; i >= 0 && found < 15; i--)
                     {
-                        if (!first)
-                            sbIncidents.Append('\n');
-                        first = false;
-                        sbIncidents.Append(cl.def.color.r)
-                            .Append(',')
-                            .Append(cl.def.color.g)
-                            .Append(',')
-                            .Append(cl.def.color.b)
-                            .Append('-')
-                            .Append(cl.Label);
+                        if (archivables[i] is Letter cl)
+                        {
+                            if (found > 0)
+                                sbIncidents.Append('\n');
+                            found++;
+                            sbIncidents.Append(cl.def.color.r)
+                                .Append(',')
+                                .Append(cl.def.color.g)
+                                .Append(',')
+                                .Append(cl.def.color.b)
+                                .Append('-')
+                                .Append(cl.Label);
+                        }
                     }
                     meta["lastIncident"] = sbIncidents.ToString();
                 }
