@@ -1,14 +1,15 @@
-﻿using System;
+﻿using HarmonyLib;
+using RimWorld;
+using RimWorld.Planet;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
-using RimWorld;
-using Verse;
+using System.Threading.Tasks;
 using UnityEngine;
-using HarmonyLib;
-using System.IO;
-using System.Globalization;
-using RimWorld.Planet;
+using Verse;
 
 namespace aRandomKiwi.ARS
 {
@@ -39,6 +40,8 @@ namespace aRandomKiwi.ARS
         private static string cachedBasePathPreviews = null;
         private static string cachedBasePathSaves = null;
         private static string cachedBasePathMeta = null;
+
+        private static readonly byte[] MetaMagicHeader = { (byte)'R', (byte)'S', (byte)'M', (byte)'1' };
 
         public static List<string> metaFields = new List<string> { "seed", "scenario", "faction", "storyteller", "time", "storytellerDifficulty", "nbMods", "nbColony", "nbColonist", "playTime" };
 
@@ -596,19 +599,31 @@ namespace aRandomKiwi.ARS
 
         static void serialize(Dictionary<string, string> data, string path)
         {
-            StringBuilder sb = new StringBuilder();
-            bool first = true;
-            foreach (var el in data)
-            {
-                if (!first)
-                    sb.Append(',');
-                first = false;
-                sb.Append(Uri.EscapeDataString(el.Key))
-                  .Append(':')
-                  .Append(Uri.EscapeDataString(el.Value ?? ""));
-            }
+            if (data == null)
+                return;
 
-            File.WriteAllText(path, sb.ToString());
+            var snapshot = new Dictionary<string, string>(data);
+            Task.Run(() =>
+            {
+                try
+                {
+                    using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 4096))
+                    using (var writer = new BinaryWriter(fs, Encoding.UTF8))
+                    {
+                        writer.Write(MetaMagicHeader);
+                        writer.Write(snapshot.Count);
+                        foreach (var el in snapshot)
+                        {
+                            writer.Write(el.Key ?? string.Empty);
+                            writer.Write(el.Value ?? string.Empty);
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    logMsg("serialize failed (" + path + ") : " + e.Message);
+                }
+            });
         }
 
         public static Dictionary<string, string> unserialize(string path)
@@ -616,20 +631,56 @@ namespace aRandomKiwi.ARS
             if (!File.Exists(path))
                 return null;
 
-            string text = File.ReadAllText(path);
-            string[] parts = text.Split(',');
-            Dictionary<string, string> ret = null;
-            foreach (var cp in parts)
+            try
             {
-                int sepIdx = cp.IndexOf(':');
-                if (sepIdx < 0)
-                    continue;
+                byte[] raw = File.ReadAllBytes(path);
+                if (raw.Length >= 8 &&
+                    raw[0] == MetaMagicHeader[0] &&
+                    raw[1] == MetaMagicHeader[1] &&
+                    raw[2] == MetaMagicHeader[2] &&
+                    raw[3] == MetaMagicHeader[3])
+                {
+                    using (var ms = new MemoryStream(raw, 4, raw.Length - 4))
+                    using (var reader = new BinaryReader(ms, Encoding.UTF8))
+                    {
+                        int count = reader.ReadInt32();
+                        var ret = new Dictionary<string, string>(count);
+                        for (int i = 0; i < count; i++)
+                        {
+                            string key = reader.ReadString();
+                            string val = reader.ReadString();
+                            ret[key] = val;
+                        }
+                        return ret;
+                    }
+                }
 
-                if (ret == null)
-                    ret = new Dictionary<string, string>();
-                ret[Uri.UnescapeDataString(cp.Substring(0, sepIdx))] = Uri.UnescapeDataString(cp.Substring(sepIdx + 1));
+                // retro-compat 
+                string text = Encoding.UTF8.GetString(raw);
+                string[] parts = text.Split(',');
+                Dictionary<string, string> legacyRet = null;
+                foreach (var cp in parts)
+                {
+                    int sepIdx = cp.IndexOf(':');
+                    if (sepIdx < 0)
+                        continue;
+
+                    if (legacyRet == null)
+                        legacyRet = new Dictionary<string, string>();
+                    legacyRet[Uri.UnescapeDataString(cp.Substring(0, sepIdx))] = Uri.UnescapeDataString(cp.Substring(sepIdx + 1));
+                }
+
+                if (legacyRet != null)
+                {
+                    serialize(legacyRet, path);
+                }
+                return legacyRet;
             }
-            return ret;
+            catch (Exception e)
+            {
+                logMsg("unserialize failed (" + path + ") : " + e.Message);
+                return null;
+            }
         }
 
         public static string getUniqueSuffix()
