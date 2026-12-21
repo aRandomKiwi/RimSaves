@@ -370,24 +370,14 @@ namespace aRandomKiwi.ARS
 
             try
             {
-                byte[] oFileBytes;
-                using (FileStream fs = File.Open(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                {
-                    int numBytesToRead = Convert.ToInt32(fs.Length);
-                    if (numBytesToRead <= 0)
-                        return null;
-                    oFileBytes = new byte[numBytesToRead];
-                    int offset = 0;
-                    while (offset < numBytesToRead)
-                    {
-                        int read = fs.Read(oFileBytes, offset, numBytesToRead - offset);
-                        if (read <= 0) break;
-                        offset += read;
-                    }
-                }
+                byte[] oFileBytes = File.ReadAllBytes(fullPath);
+                if (oFileBytes.Length <= 0)
+                    return null;
 
-                var texture = new Texture2D(w, h, TextureFormat.RGBA32, false);
-                if (!texture.LoadImage(oFileBytes) || texture.width <= 0 || texture.height <= 0)
+                var texture = new Texture2D(w, h, TextureFormat.RGB24, false);
+                texture.wrapMode = TextureWrapMode.Clamp;
+
+                if (!texture.LoadImage(oFileBytes, markNonReadable: true) || texture.width <= 0 || texture.height <= 0)
                 {
                     UnityEngine.Object.Destroy(texture);
                     return null;
