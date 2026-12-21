@@ -13,14 +13,8 @@ namespace aRandomKiwi.ARS
         public static string saveName = "";
         public static bool screenshotSaved = false;
 
-        public int captureWidth = 1920;
-        public int captureHeight = 1080;
-
         public GameObject hideGameObject;
         public bool optimizeForManyScreenshots = true;
-
-        public enum Format { RAW, JPG, PNG, PPM };
-        public Format format = Format.JPG;
 
         public string folder;
 
@@ -82,6 +76,8 @@ namespace aRandomKiwi.ARS
             screenshotSaved = false;
             wantScreenShot = false;
 
+            int jpgQuality = Mathf.Clamp(Settings.previewJpgQuality, 50, 100);
+
             string currentSaveName = saveName;
             string filename = GetPath(currentSaveName);
 
@@ -97,8 +93,8 @@ namespace aRandomKiwi.ARS
                     return;
                 }
 
-                int width = Mathf.Max(64, captureWidth);
-                int height = Mathf.Max(64, captureHeight);
+                int width = Mathf.Max(64, Settings.previewWidth);
+                int height = Mathf.Max(64, Settings.previewHeight);
                 EnsureBuffers(width, height);
 
                 RenderTexture prevTarget = cam.targetTexture;
@@ -125,7 +121,6 @@ namespace aRandomKiwi.ARS
                 Buffer.BlockCopy(rawData, 0, rawCopy, 0, rawData.Length);
 
                 GraphicsFormat gfxFormat = screenShot.graphicsFormat;
-                Format currentFormat = format;
                 uint uWidth = (uint)width;
                 uint uHeight = (uint)height;
 
@@ -137,23 +132,7 @@ namespace aRandomKiwi.ARS
                         byte[] fileHeader = null;
                         byte[] fileData;
 
-                        switch (currentFormat)
-                        {
-                            case Format.PNG:
-                                fileData = ImageConversion.EncodeArrayToPNG(rawCopy, gfxFormat, uWidth, uHeight);
-                                break;
-                            case Format.JPG:
-                                fileData = ImageConversion.EncodeArrayToJPG(rawCopy, gfxFormat, uWidth, uHeight, 0, 80);
-                                break;
-                            case Format.PPM:
-                                string headerStr = $"P6\n{uWidth} {uHeight}\n255\n";
-                                fileHeader = System.Text.Encoding.ASCII.GetBytes(headerStr);
-                                fileData = rawCopy;
-                                break;
-                            default:
-                                fileData = rawCopy;
-                                break;
-                        }
+                        fileData = ImageConversion.EncodeArrayToJPG(rawCopy, gfxFormat, uWidth, uHeight, 0, jpgQuality);
 
                         if (fileData == null || fileData.Length == 0)
                         {

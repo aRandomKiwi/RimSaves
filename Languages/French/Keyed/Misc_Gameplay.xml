@@ -4,6 +4,8 @@
 	<ARS_SettingsIncidentsSection>Incidents</ARS_SettingsIncidentsSection>
 	<ARS_SettingsQSGeneralSection>Sauvegardes rapides</ARS_SettingsQSGeneralSection>
 	<ARS_SettingsQSSection>Sauvegarde rapide (raccourcis clavier)</ARS_SettingsQSSection>
+	<ARS_SettingsPreviews>Aperçus des sauvegardes</ARS_SettingsPreviews>
+	
 	<ARS_SettingsBindingHomeEnd>Sauvegarde rapide : CTRL+HOME, chargement rapide : CTRL+END</ARS_SettingsBindingHomeEnd>
 	<ARS_SettingsBindingF5F9>Sauvegarde rapide : F5, chargement rapide : F9</ARS_SettingsBindingF5F9>
 	<ARS_SettingsDisableAutosaves>Désactiver les sauvegardes automatiques</ARS_SettingsDisableAutosaves>
@@ -71,4 +73,7 @@
 	
 	<ARS_StatusTextP1>{0} sauvegardes</ARS_StatusTextP1>
 	<ARS_StatusTextP2>{0} sélectionnées {1}</ARS_StatusTextP2>
+	
+	<ARS_PreviewResolution>Résolution des aperçus</ARS_PreviewResolution>
+	<ARS_PreviewJpgQuality>Qualité JPEG des aperçus : {0}%</ARS_PreviewJpgQuality>
 </LanguageData>

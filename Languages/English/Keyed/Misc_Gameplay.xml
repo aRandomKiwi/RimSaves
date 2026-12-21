@@ -4,6 +4,8 @@
 	<ARS_SettingsIncidentsSection>Incidents</ARS_SettingsIncidentsSection>
 	<ARS_SettingsQSGeneralSection>Quicksaves</ARS_SettingsQSGeneralSection>
 	<ARS_SettingsQSSection>Quicksave shortcut</ARS_SettingsQSSection>
+	<ARS_SettingsPreviews>Saves previews</ARS_SettingsPreviews>
+	
 	<ARS_SettingsBindingHomeEnd>Quicksave : CTRL+HOME, Quickload : CTRL+END</ARS_SettingsBindingHomeEnd>
 	<ARS_SettingsBindingF5F9>Quicksave : F5, Quickload : F9</ARS_SettingsBindingF5F9>
 	<ARS_SettingsDisableAutosaves>Disable autosaver</ARS_SettingsDisableAutosaves>
@@ -71,4 +73,7 @@
 	
 	<ARS_StatusTextP1>{0} saves</ARS_StatusTextP1>
 	<ARS_StatusTextP2>{0} selected {1}</ARS_StatusTextP2>
+	
+	<ARS_PreviewResolution>Resolution of previews</ARS_PreviewResolution>
+	<ARS_PreviewJpgQuality>Preview JPEG quality : {0}%</ARS_PreviewJpgQuality>
 </LanguageData>

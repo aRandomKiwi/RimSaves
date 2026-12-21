@@ -1,7 +1,8 @@
-﻿using UnityEngine;
-using Verse;
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+using Verse;
 
 namespace aRandomKiwi.ARS
 {
@@ -30,8 +31,24 @@ namespace aRandomKiwi.ARS
         public static int maxBadEvent = 0;
         public static int maxGoodEvent = 0;
 
+        public static int previewWidth = 1280;
+        public static int previewHeight = 720;
+
+        public static readonly (string label, int w, int h)[] PreviewPresets = new[]
+        {
+            ("480 x 270", 480, 270),
+            ("640 x 360", 640, 360),
+            ("960 x 540", 960, 540),
+            ("1280 x 720", 1280, 720),
+            ("1280 x 540", 1280, 540),
+            ("1920 x 1080", 1920, 1080)
+        };
+
+        public static int previewJpgQuality = 80;
+
 
         public static bool SectionGeneralExpanded = false;
+        public static bool SectionSavePreviewsExpanded = false;
         public static bool SectionQuicksavesExpanded = false;
         public static bool SectionIncidentsExpanded = false;
         public static bool SectionQSKeysBindingExpanded = false;
@@ -80,6 +97,39 @@ namespace aRandomKiwi.ARS
 
                 list.Label("ARS_SettingsMaxSaveCharLength".Translate(Settings.maxSaveCharLength));
                 maxSaveCharLength = (int)list.Slider(maxSaveCharLength, 40, 200);
+            }
+
+            if (SectionSavePreviewsExpanded)
+                GUI.color = Color.gray;
+            else
+                GUI.color = Color.green;
+
+            if (list.ButtonText("ARS_SettingsPreviews".Translate()))
+            {
+                SectionSavePreviewsExpanded = !SectionSavePreviewsExpanded;
+            }
+            GUI.color = Color.white;
+
+            if (SectionSavePreviewsExpanded)
+            {
+                if (list.ButtonTextLabeled("ARS_PreviewResolution".Translate(), $"{previewWidth} x {previewHeight}"))
+                {
+                    List<FloatMenuOption> options = new List<FloatMenuOption>();
+                    foreach (var preset in PreviewPresets)
+                    {
+                        var p = preset;
+                        options.Add(new FloatMenuOption(p.label, () =>
+                        {
+                            previewWidth = p.w;
+                            previewHeight = p.h;
+                        }));
+                    }
+                    Find.WindowStack.Add(new FloatMenu(options));
+                }
+
+                list.Label("ARS_PreviewJpgQuality".Translate(previewJpgQuality));
+                previewJpgQuality = Mathf.RoundToInt(list.Slider(previewJpgQuality, 50f, 100f) / 5f) * 5;
+
             }
 
             //Quicksaves
@@ -204,6 +254,9 @@ namespace aRandomKiwi.ARS
             Scribe_Values.Look<int>(ref currentSavesOrderMode, "currentSavesOrderMode", 1);
             Scribe_Values.Look<int>(ref maxBadEvent, "maxBadEvent", 0);
             Scribe_Values.Look<int>(ref maxGoodEvent, "maxGoodEvent", 0);
+            Scribe_Values.Look<int>(ref previewWidth, "previewWidth", 1280);
+            Scribe_Values.Look<int>(ref previewHeight, "previewHeight", 780);
+            Scribe_Values.Look(ref previewJpgQuality, "previewJpgQuality", 80);
         } 
     }
 }
