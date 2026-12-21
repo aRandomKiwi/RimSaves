@@ -30,7 +30,7 @@ namespace aRandomKiwi.ARS
                     Utils.updateMeta(Utils.addPrefix(fileName, false));
 
                     //On  prefix le nom de la sauvegarde du virtual directory courant le cas echeant
-                    if (Settings.curFolder == "Default")
+                    if (Settings.curFolder == "Default" || Settings.curFolder == Utils.TRASH_FOLDER)
                         return true;
 
                     string path = Utils.addPrefix(fileName);

@@ -34,7 +34,7 @@ namespace aRandomKiwi.ARS
                 try
                 {
                     string prefix = "";
-                    if (Settings.curFolder != "Default")
+                    if (Settings.curFolder != "Default" && Settings.curFolder != Utils.TRASH_FOLDER)
                         prefix = Settings.curFolder + Utils.VFOLDERSEP;
 
                     string text = (from name in AutoSaveNames()
