@@ -140,7 +140,7 @@ namespace aRandomKiwi.ARS
             //Check existence quicksave file
             string path = Path.Combine(GenFilePaths.SaveDataFolderPath, "Saves");
             string prefix = "";
-            if (Settings.curFolder != "Default")
+            if (Settings.curFolder != "Default" && Settings.curFolder != Utils.TRASH_FOLDER)
                 prefix = Settings.curFolder + Utils.VFOLDERSEP;
 
             //deduction latest quicksaves file
