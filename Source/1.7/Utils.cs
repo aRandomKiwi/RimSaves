@@ -906,7 +906,7 @@ namespace aRandomKiwi.ARS
 
                 string dstMeta = Path.Combine(metaDir, trashPrefixedName + ".dat");
                 cachedMeta[trashPrefixedName] = meta;
-                serialize(meta, dstMeta);
+                serializeSync(meta, dstMeta);
             }
             catch (Exception e)
             {
@@ -978,7 +978,7 @@ namespace aRandomKiwi.ARS
                     meta.Remove("deletedAt");
                     string dstMeta = Path.Combine(metaDir, restoredPrefixed + ".dat");
                     cachedMeta[restoredPrefixed] = meta;
-                    serialize(meta, dstMeta);
+                    serializeSync(meta, dstMeta);
                 }
             }
             catch (Exception e)
@@ -996,6 +996,7 @@ namespace aRandomKiwi.ARS
             {
                 try
                 {
+                    long nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                     long cutoffUnix = DateTimeOffset.UtcNow.AddDays(-retentionDays).ToUnixTimeSeconds();
                     string savesDir = getBasePathSaves();
                     string trashPrefix = TRASH_FOLDER + VFOLDERSEP;
@@ -1005,26 +1006,27 @@ namespace aRandomKiwi.ARS
                         string trashPrefixedName = Path.GetFileNameWithoutExtension(rwsPath);
                         string metaPath = Path.Combine(getBasePathRSMeta(), trashPrefixedName + ".dat");
 
-                        bool expired = false;
                         var meta = unserialize(metaPath);
                         if (meta != null && meta.TryGetValue("deletedAt", out string delStr) && long.TryParse(delStr, out long delUnix))
                         {
-                            expired = delUnix < cutoffUnix;
+                            if (delUnix < cutoffUnix)
+                            {
+                                try { File.Delete(rwsPath); } catch { }
+                                string prevDat = Path.Combine(getBasePathRSPreviews(), trashPrefixedName + ".dat");
+                                if (File.Exists(prevDat))
+                                    try { File.Delete(prevDat); } catch { }
+                                if (File.Exists(metaPath))
+                                    try { File.Delete(metaPath); } catch { }
+                            }
                         }
                         else
                         {
-                            // fallback sur la date de modif du fichier si le .dat est absent
-                            expired = File.GetLastWriteTimeUtc(rwsPath) < DateTimeOffset.UtcNow.AddDays(-retentionDays).UtcDateTime;
-                        }
-
-                        if (expired)
-                        {
-                            try { File.Delete(rwsPath); } catch { }
-                            string prevDat = Path.Combine(getBasePathRSPreviews(), trashPrefixedName + ".dat");
-                            if (File.Exists(prevDat))
-                                try { File.Delete(prevDat); } catch { }
-                            if (File.Exists(metaPath))
-                                try { File.Delete(metaPath); } catch { }
+                            // sécurité : si deletedAt est absent (vieille sauvegarde ou écriture interrompue),
+                            // on initialise deletedAt à maintenant au lieu de se fier à LastWriteTimeUtc du .rws
+                            if (meta == null)
+                                meta = new Dictionary<string, string>();
+                            meta["deletedAt"] = nowUnix.ToString();
+                            serializeSync(meta, metaPath);
                         }
                     }
                 }
@@ -1033,6 +1035,40 @@ namespace aRandomKiwi.ARS
                     logMsg("purgeExpiredTrashAsync error : " + e.Message);
                 }
             });
+        }
+
+        public static void serializeSync(Dictionary<string, string> data, string path)
+        {
+            if (data == null || string.IsNullOrEmpty(path))
+                return;
+
+            try
+            {
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+
+                string tmpPath = path + ".tmp";
+                using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096))
+                using (var bw = new BinaryWriter(fs, System.Text.Encoding.UTF8))
+                {
+                    bw.Write(new byte[] { (byte)'R', (byte)'S', (byte)'M', (byte)'1' });
+                    bw.Write(data.Count);
+                    foreach (var kv in data)
+                    {
+                        bw.Write(kv.Key ?? "");
+                        bw.Write(kv.Value ?? "");
+                    }
+                }
+
+                if (File.Exists(path))
+                    File.Delete(path);
+                File.Move(tmpPath, path);
+            }
+            catch (Exception e)
+            {
+                logMsg("serializeSync error : " + e.Message);
+            }
         }
 
         public static string getTrashRemainingTimeText(string trashPrefixedName)
